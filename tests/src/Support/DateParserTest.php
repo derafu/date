@@ -52,6 +52,17 @@ class DateParserTest extends TestCase
     }
 
     #[Test]
+    public function shouldReadTheFieldsWithFewerDigitsThanTheFormat(): void
+    {
+        // Reading is as tolerant as PHP is; format() gives the canonical form.
+        $this->assertSame('2024-01-05', DateParser::parseStrict('2024-1-5')->format('Y-m-d'));
+        $this->assertTrue(DateParser::isValid('2024-1-5'));
+        $this->assertSame('0024-01-05', DateParser::parseStrict('24-01-05')->format('Y-m-d'));
+        // What refuses them is reformat(), which writes.
+        $this->assertNull(DateParser::reformat('2024-1-5'));
+    }
+
+    #[Test]
     #[DataProvider('provideInvalidStrictDates')]
     public function shouldRejectWhatIsNotExactlyADateInTheFormat(string $date, string $format): void
     {

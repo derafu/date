@@ -59,13 +59,19 @@ final class DateParser
     }
 
     /**
-     * Reads a date written exactly in a format, at the start of the day.
+     * Reads a date written in a format, at the start of the day.
+     *
+     * The date must exist and have every field of the format. As PHP reads
+     * them, the fields can have fewer digits than the format writes: `2025-1-5`
+     * is read as `2025-01-05`, and a year written `24` is the year 24. Write
+     * the date with `format()` to get its canonical form, or use `reformat()` to
+     * refuse what is not written with all its digits.
      *
      * @param string $date The date.
      * @param string $format Format of the date, as `DateTimeImmutable::createFromFormat()`
      * reads it.
-     * @throws InvalidDateException If the date does not exist or it is not
-     * written in the format.
+     * @throws InvalidDateException If the date does not exist or it does not
+     * have the fields of the format.
      */
     public static function parseStrict(string $date, string $format = 'Y-m-d'): DateTimeImmutable
     {
@@ -95,7 +101,8 @@ final class DateParser
     }
 
     /**
-     * Tells if a date exists and it is written exactly in a format.
+     * Tells if a text is a date that exists and that has the fields of a
+     * format, with the digits that `parseStrict()` accepts.
      */
     public static function isValid(string $date, string $format = 'Y-m-d'): bool
     {
