@@ -1,0 +1,224 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Derafu: Date - Months, periods, working days, date parsing and translatable date messages.
+ *
+ * Copyright (c) 2026 Esteban De La Fuente Rubio / Derafu <https://www.derafu.dev>
+ * Licensed under the MIT License.
+ * See LICENSE file for more details.
+ */
+
+namespace Derafu\TestsDate\ValueObject;
+
+use DateTimeImmutable;
+use Derafu\Date\Enum\Weekday;
+use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Support\DateParser;
+use Derafu\Date\ValueObject\Month;
+use Derafu\Date\ValueObject\WorkCalendar;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(WorkCalendar::class)]
+#[UsesClass(Month::class)]
+#[UsesClass(DateParser::class)]
+#[UsesClass(Weekday::class)]
+class WorkCalendarTest extends TestCase
+{
+    #[Test]
+    public function shouldKeepTheHolidaysSortedAndWithoutRepeating(): void
+    {
+        $calendar = new WorkCalendar(['2024-05-01', new DateTimeImmutable('2024-01-01 15:00'), '2024-05-01']);
+
+        $this->assertSame(['2024-01-01', '2024-05-01'], $calendar->getHolidays());
+        $this->assertSame([Weekday::SATURDAY, Weekday::SUNDAY], $calendar->getWeekend());
+        $this->assertTrue($calendar->isHoliday('2024-05-01'));
+        $this->assertTrue($calendar->isHoliday(new DateTimeImmutable('2024-01-01 23:00')));
+        $this->assertFalse($calendar->isHoliday('2024-05-02'));
+    }
+
+    #[Test]
+    public function shouldRejectAHolidayThatIsNotADate(): void
+    {
+        $this->expectException(InvalidDateException::class);
+
+        new WorkCalendar(['2024-02-30']);
+    }
+
+    #[Test]
+    public function shouldGiveAnotherCalendarWithOtherHolidaysOrWeekend(): void
+    {
+        $calendar = new WorkCalendar(['2024-05-01']);
+
+        $other = $calendar->withHolidays(['2024-06-01']);
+        $this->assertSame(['2024-06-01'], $other->getHolidays());
+        $this->assertSame(['2024-05-01'], $calendar->getHolidays());
+
+        $friday = $calendar->withWeekend([Weekday::FRIDAY, Weekday::SATURDAY]);
+        $this->assertSame([Weekday::FRIDAY, Weekday::SATURDAY], $friday->getWeekend());
+        $this->assertSame(['2024-05-01'], $friday->getHolidays());
+        // Friday January 19 is not a working day with that weekend; Sunday January 21 is.
+        $this->assertFalse($friday->isWorkingDay('2024-01-19'));
+        $this->assertTrue($friday->isWorkingDay('2024-01-21'));
+    }
+
+    #[Test]
+    public function shouldTellIfADayIsAWorkingDay(): void
+    {
+        $calendar = new WorkCalendar(['2024-01-16']);
+
+        $this->assertTrue($calendar->isWorkingDay('2024-01-15'));
+        $this->assertFalse($calendar->isWorkingDay('2024-01-16'));
+        $this->assertFalse($calendar->isWorkingDay('2024-01-20'));
+        $this->assertFalse($calendar->isWorkingDay('2024-01-21'));
+    }
+
+    /**
+     * @param list<string> $holidays
+     */
+    #[Test]
+    #[DataProvider('provideWorkingDayData')]
+    public function shouldFindTheWorkingDayOfAMonth(
+        int $year,
+        int $month,
+        int $number,
+        array $holidays,
+        ?string $expected
+    ): void {
+        $result = (new WorkCalendar($holidays))->getNthWorkingDay(Month::of($year, $month), $number);
+
+        $this->assertSame($expected, $result?->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<string, array{int, int, int, list<string>, string|null}>
+     */
+    public static function provideWorkingDayData(): array
+    {
+        return [
+            'first working day' => [2024, 1, 1, [], '2024-01-01'],
+            'with weekend' => [2024, 1, 2, [], '2024-01-02'],
+            'with holiday' => [2024, 1, 2, ['2024-01-02'], '2024-01-03'],
+            'fifth working day' => [2024, 3, 5, [], '2024-03-07'],
+            // March 1, 2025 is a Saturday.
+            'first working day of a month that starts on weekend' => [2025, 3, 1, [], '2025-03-03'],
+            'too many working days for the month' => [2024, 1, 50, [], null],
+            'too many working days, march' => [2024, 3, 40, [], null],
+        ];
+    }
+
+    #[Test]
+    public function shouldRejectANumberOfWorkingDayLessThanOne(): void
+    {
+        $this->expectException(InvalidDateException::class);
+
+        (new WorkCalendar())->getNthWorkingDay(Month::of(2024, 1), 0);
+    }
+
+    /**
+     * @param list<string> $holidays
+     */
+    #[Test]
+    #[DataProvider('provideWorkingDaysData')]
+    public function shouldAddWorkingDays(string $start, int $days, array $holidays, string $expected): void
+    {
+        $result = (new WorkCalendar($holidays))->addWorkingDays($start, $days);
+
+        $this->assertSame($expected, $result->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<string, array{string, int, list<string>, string}>
+     */
+    public static function provideWorkingDaysData(): array
+    {
+        return [
+            'add one day' => ['2024-01-15', 1, [], '2024-01-16'],
+            'skip weekend' => ['2024-01-19', 1, [], '2024-01-22'],
+            'skip holiday' => ['2024-01-15', 1, ['2024-01-16'], '2024-01-17'],
+            'skip multiple holidays' => ['2024-01-15', 2, ['2024-01-16', '2024-01-17'], '2024-01-19'],
+            'skip multiple holidays and weekend' => ['2024-01-16', 2, ['2024-01-17', '2024-01-18'], '2024-01-22'],
+            'no days to add' => ['2024-01-15', 0, [], '2024-01-15'],
+            'negative days go back' => ['2024-01-15', -1, [], '2024-01-12'],
+        ];
+    }
+
+    #[Test]
+    public function shouldSubtractWorkingDaysSkippingWeekendsAndHolidays(): void
+    {
+        $calendar = new WorkCalendar();
+
+        // Monday 2024-01-15: the previous working day is Friday 2024-01-12.
+        $this->assertSame('2024-01-12', $calendar->subtractWorkingDays('2024-01-15', 1)->format('Y-m-d'));
+        $this->assertSame('2024-01-11', $calendar->subtractWorkingDays('2024-01-15', 2)->format('Y-m-d'));
+        $this->assertSame('2024-01-11', (new WorkCalendar(['2024-01-10']))->subtractWorkingDays('2024-01-15', 2)->format('Y-m-d'));
+        $this->assertSame('2024-01-09', (new WorkCalendar(['2024-01-12']))->subtractWorkingDays('2024-01-15', 3)->format('Y-m-d'));
+        $this->assertSame('2024-01-15', $calendar->subtractWorkingDays('2024-01-15', 0)->format('Y-m-d'));
+        $this->assertSame('2024-01-16', $calendar->subtractWorkingDays('2024-01-15', -1)->format('Y-m-d'));
+    }
+
+    #[Test]
+    public function shouldNotChangeTheDateThatIsGiven(): void
+    {
+        $date = new DateTimeImmutable('2024-01-15 10:30:00');
+
+        $result = (new WorkCalendar())->subtractWorkingDays($date, 3);
+
+        $this->assertSame('2024-01-15 10:30:00', $date->format('Y-m-d H:i:s'));
+        $this->assertSame('2024-01-10 10:30:00', $result->format('Y-m-d H:i:s'));
+    }
+
+    #[Test]
+    public function shouldGiveTheNumberOfAWorkingDayInItsMonth(): void
+    {
+        $calendar = new WorkCalendar(['2024-01-02']);
+
+        $this->assertSame(1, $calendar->getWorkingDayNumber('2024-01-01'));
+        $this->assertNull($calendar->getWorkingDayNumber('2024-01-02'));
+        $this->assertSame(2, $calendar->getWorkingDayNumber('2024-01-03'));
+        $this->assertNull($calendar->getWorkingDayNumber('2024-01-06'));
+        $this->assertSame(5, $calendar->getWorkingDayNumber('2024-01-08'));
+    }
+
+    /**
+     * @param list<string> $holidays
+     */
+    #[Test]
+    #[DataProvider('provideLastWorkingDayData')]
+    public function shouldCheckTheLastWorkingDay(string $date, array $holidays, bool $expected): void
+    {
+        $this->assertSame($expected, (new WorkCalendar($holidays))->isLastWorkingDay($date));
+    }
+
+    /**
+     * @return array<string, array{string, list<string>, bool}>
+     */
+    public static function provideLastWorkingDayData(): array
+    {
+        return [
+            'last day is working' => ['2024-01-31', [], true],
+            'february 2024 ends on a Thursday' => ['2024-02-29', [], true],
+            'not last working day' => ['2024-01-15', [], false],
+            'last working day with holiday' => ['2024-01-30', ['2024-01-31'], true],
+            'weekend day' => ['2024-01-27', [], false],
+            'last working day before a weekend' => ['2024-03-29', [], true],
+            'last working day of the year' => ['2024-12-31', [], true],
+        ];
+    }
+
+    #[Test]
+    public function shouldCountTheWorkingDaysOfARange(): void
+    {
+        $calendar = new WorkCalendar(['2024-01-17']);
+
+        $this->assertSame(4, $calendar->countWorkingDays('2024-01-15', '2024-01-21'));
+        $this->assertSame(1, $calendar->countWorkingDays('2024-01-15', '2024-01-15'));
+        $this->assertSame(0, $calendar->countWorkingDays('2024-01-20', '2024-01-21'));
+        $this->assertSame(0, $calendar->countWorkingDays('2024-01-22', '2024-01-15'));
+    }
+}
