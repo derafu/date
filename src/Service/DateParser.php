@@ -17,6 +17,7 @@ use DateTimeInterface;
 use DateTimeZone;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\SkippedDateException;
 use Exception;
 
 /**
@@ -88,11 +89,7 @@ final class DateParser implements DateParserInterface
         }
 
         if (!$this->keepsWhatWasWritten($result, date_parse_from_format($format, $date))) {
-            throw new InvalidDateException([
-                'The date {date} does not exist in the time zone {zone}.',
-                'date' => $date,
-                'zone' => $result->getTimezone()->getName(),
-            ]);
+            throw new SkippedDateException($date, $result->getTimezone()->getName());
         }
 
         return $result;

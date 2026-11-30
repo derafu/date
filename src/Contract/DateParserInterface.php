@@ -15,6 +15,7 @@ namespace Derafu\Date\Contract;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\SkippedDateException;
 
 /**
  * Reads dates from texts, in a time zone.
@@ -58,8 +59,10 @@ interface DateParserInterface
      * @param string $date The date.
      * @param string $format Format of the date, as `DateTimeImmutable::createFromFormat()`
      * reads it.
-     * @throws InvalidDateException If the date does not exist, it does not
-     * have the fields of the format, or it does not exist in the zone.
+     * @throws SkippedDateException If the date exists and has the fields of the
+     * format, but the zone skips it.
+     * @throws InvalidDateException If the date does not exist or it does not
+     * have the fields of the format.
      */
     public function parseStrict(string $date, string $format = 'Y-m-d'): DateTimeImmutable;
 

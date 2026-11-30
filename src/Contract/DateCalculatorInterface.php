@@ -14,7 +14,7 @@ namespace Derafu\Date\Contract;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 
@@ -115,7 +115,7 @@ interface DateCalculatorInterface
      * has.
      *
      * @param DateTimeInterface|string $date The date.
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     public function startOfDay(DateTimeInterface|string $date): DateTimeImmutable;
 
@@ -125,14 +125,14 @@ interface DateCalculatorInterface
      * except on a day that the clocks change on).
      *
      * @param DateTimeInterface|string $date The date, as in `startOfDay()`.
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     public function endOfDay(DateTimeInterface|string $date): DateTimeImmutable;
 
     /**
      * Gives the first day of a month, at the start of the day.
      *
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     public function firstDay(Month $month): DateTimeImmutable;
 
@@ -140,21 +140,21 @@ interface DateCalculatorInterface
      * Gives the last day of a month, at the start of the day. The last instant
      * of the month is given by `endOfMonth()`.
      *
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     public function lastDay(Month $month): DateTimeImmutable;
 
     /**
      * Gives the last instant of a month, in the zone of the context.
      *
-     * @throws InvalidDateException If the last day does not exist in the zone.
+     * @throws SkippedDateException If the last day does not exist in the zone.
      */
     public function endOfMonth(Month $month): DateTimeImmutable;
 
     /**
      * Gives the first day of a period, at the start of the day.
      *
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     public function start(Period $period): DateTimeImmutable;
 
@@ -162,7 +162,7 @@ interface DateCalculatorInterface
      * Gives the last day of a period, at the start of the day. The last instant
      * of the period is given by `endOfPeriod()`.
      *
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     public function end(Period $period): DateTimeImmutable;
 
@@ -172,7 +172,7 @@ interface DateCalculatorInterface
      * (`start($period->next())`), so a range of moments is written as `>= start`
      * and `<= endOfPeriod`, or as `>= start` and `< start($period->next())`.
      *
-     * @throws InvalidDateException If the last day does not exist in the zone.
+     * @throws SkippedDateException If the last day does not exist in the zone.
      */
     public function endOfPeriod(Period $period): DateTimeImmutable;
 }

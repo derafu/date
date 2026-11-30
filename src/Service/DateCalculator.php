@@ -18,7 +18,7 @@ use DateTimeZone;
 use Derafu\Date\Contract\DateCalculatorInterface;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Enum\Weekday;
-use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 
@@ -243,7 +243,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * The first instant of a day of the calendar, in the zone of the context.
      *
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     private function startOf(DateTimeImmutable $day): DateTimeImmutable
     {
@@ -255,7 +255,7 @@ final class DateCalculator implements DateCalculatorInterface
      * one before the first instant of the next day. When the zone skips the
      * next day, that is the instant at which the clocks go forward.
      *
-     * @throws InvalidDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the day does not exist in the zone.
      */
     private function endOf(DateTimeImmutable $day): DateTimeImmutable
     {

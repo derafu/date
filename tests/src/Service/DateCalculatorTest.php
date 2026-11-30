@@ -17,7 +17,7 @@ use DateTimeZone;
 use Derafu\Date\Contract\DateCalculatorInterface;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Enum\Weekday;
-use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\Service\DateCalculator;
 use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
@@ -43,6 +43,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(DateNotation::class)]
 #[UsesClass(DateUnit::class)]
 #[UsesClass(Weekday::class)]
+#[UsesClass(SkippedDateException::class)]
 class DateCalculatorTest extends TestCase
 {
     /**
@@ -483,7 +484,7 @@ class DateCalculatorTest extends TestCase
         // December 30, 2011 does not exist in Samoa, and a date of another zone can show it.
         $tokyo = new DateTimeImmutable('2011-12-30T10:00:00+09:00');
 
-        $this->expectException(InvalidDateException::class);
+        $this->expectException(SkippedDateException::class);
         $this->expectExceptionMessage('does not exist in the time zone Pacific/Apia');
 
         $calculator->startOfDay($tokyo);
@@ -492,7 +493,7 @@ class DateCalculatorTest extends TestCase
     #[Test]
     public function shouldRefuseTheEndOfADayThatTheZoneSkips(): void
     {
-        $this->expectException(InvalidDateException::class);
+        $this->expectException(SkippedDateException::class);
         $this->expectExceptionMessage('does not exist in the time zone Pacific/Apia');
 
         $this->calculator('Pacific/Apia')->endOfDay(new DateTimeImmutable('2011-12-30T10:00:00+09:00'));

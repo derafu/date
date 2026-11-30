@@ -17,6 +17,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
@@ -32,6 +33,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(DateContext::class)]
 #[UsesClass(SystemClock::class)]
 #[UsesClass(FixedClock::class)]
+#[UsesClass(SkippedDateException::class)]
 class DateParserTest extends TestCase
 {
     private function parser(string $zone = 'UTC'): DateParserInterface
@@ -280,10 +282,14 @@ class DateParserTest extends TestCase
     #[DataProvider('provideInvalidStrictDates')]
     public function shouldRejectWhatIsNotExactlyADateInTheFormat(string $date, string $format): void
     {
-        $this->expectException(InvalidDateException::class);
-        $this->expectExceptionMessage(sprintf('The date %s is not valid in the format %s.', $date, $format));
-
-        $this->parser()->parseStrict($date, $format);
+        try {
+            $this->parser()->parseStrict($date, $format);
+            $this->fail('A text that is not a date in the format must be refused.');
+        } catch (InvalidDateException $e) {
+            $this->assertSame(sprintf('The date %s is not valid in the format %s.', $date, $format), $e->getMessage());
+            // It is a text that is wrong, not a date that the zone skips.
+            $this->assertNotInstanceOf(SkippedDateException::class, $e);
+        }
     }
 
     /**
@@ -327,10 +333,13 @@ class DateParserTest extends TestCase
         $parser = $this->parser($zone);
 
         $this->assertFalse($parser->isValid($date, $format));
-        $this->expectException(InvalidDateException::class);
-        $this->expectExceptionMessage(sprintf('The date %s does not exist in the time zone %s.', $date, $zone));
-
-        $parser->parseStrict($date, $format);
+        try {
+            $parser->parseStrict($date, $format);
+            $this->fail('A date that the zone skips must be refused.');
+        } catch (SkippedDateException $e) {
+            $this->assertSame(sprintf('The date %s does not exist in the time zone %s.', $date, $zone), $e->getMessage());
+            $this->assertSame($zone, $e->getZone());
+        }
     }
 
     #[Test]
@@ -340,12 +349,16 @@ class DateParserTest extends TestCase
         $parser = $this->parser();
 
         $this->assertFalse($parser->isValid('2026-09-06 00:30 America/Santiago', 'Y-m-d H:i e'));
-        $this->expectException(InvalidDateException::class);
-        $this->expectExceptionMessage(
-            'The date 2026-09-06 00:30 America/Santiago does not exist in the time zone America/Santiago.'
-        );
-
-        $parser->parseStrict('2026-09-06 00:30 America/Santiago', 'Y-m-d H:i e');
+        try {
+            $parser->parseStrict('2026-09-06 00:30 America/Santiago', 'Y-m-d H:i e');
+            $this->fail('A time that the zone of the text skips must be refused.');
+        } catch (SkippedDateException $e) {
+            $this->assertSame(
+                'The date 2026-09-06 00:30 America/Santiago does not exist in the time zone America/Santiago.',
+                $e->getMessage()
+            );
+            $this->assertSame('America/Santiago', $e->getZone());
+        }
     }
 
     /**
