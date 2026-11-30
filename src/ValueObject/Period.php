@@ -16,8 +16,9 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use Derafu\Date\Enum\DateUnit;
+use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\InvalidPeriodException;
-use Derafu\Date\Support\DateParser;
+use Derafu\Date\Support\DateNotation;
 use JsonSerializable;
 use Stringable;
 
@@ -26,45 +27,61 @@ use Stringable;
  *
  * It can be any range: from the 15th of a month to the 14th of the next one,
  * a month, a quarter, a semester, a year or several months in a row. The
- * time of the day is not part of it.
+ * time of the day is not part of it, and neither is a time zone: it is days of
+ * the calendar. The instant that its first or last day has in a zone is given
+ * by `DateCalculator`.
  *
  * It does not change: moving it gives another period.
  */
 final readonly class Period implements JsonSerializable, Stringable
 {
+    /**
+     * First day, as the start of that day in UTC: the days are counted and
+     * moved without the changes of time of any zone.
+     */
     private DateTimeImmutable $start;
 
+    /**
+     * Last day, in the same way.
+     */
     private DateTimeImmutable $end;
 
     /**
+     * @param string $start First day, written as `Y-m-d`.
+     * @param string $end Last day, written as `Y-m-d`.
      * @throws InvalidPeriodException If the end is before the start.
      */
-    private function __construct(DateTimeInterface $start, DateTimeInterface $end)
+    private function __construct(string $start, string $end)
     {
-        $this->start = DateTimeImmutable::createFromInterface($start)->setTime(0, 0);
-        $this->end = DateTimeImmutable::createFromInterface($end)->setTime(0, 0);
-
-        if (self::key($this->end) < self::key($this->start)) {
+        if ($end < $start) {
             throw new InvalidPeriodException([
                 'The end of the period {end} cannot be before its start {start}.',
-                'start' => self::key($this->start),
-                'end' => self::key($this->end),
+                'start' => $start,
+                'end' => $end,
             ]);
         }
+
+        $this->start = self::utc($start);
+        $this->end = self::utc($end);
     }
 
     /**
      * Creates a period from its first day to its last day.
      *
+     * A date gives the day that it shows in its own time zone. A text must be a
+     * date written as `Y-m-d`: a text with a time, or a relative one
+     * (`tomorrow`), is not a day of the calendar, and `DateParser` reads it.
+     *
      * @param DateTimeInterface|string $start First day.
      * @param DateTimeInterface|string $end Last day.
+     * @throws InvalidDateException If a text is not a date written as `Y-m-d`.
      * @throws InvalidPeriodException If the end is before the start.
      */
     public static function between(
         DateTimeInterface|string $start,
         DateTimeInterface|string $end
     ): self {
-        return new self(DateParser::ensure($start), DateParser::ensure($end));
+        return new self(self::dayOf($start), self::dayOf($end));
     }
 
     /**
@@ -72,7 +89,7 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     public static function fromMonth(Month $month): self
     {
-        return new self($month->getFirstDay(), $month->getLastDay());
+        return new self(self::firstDayOf($month), self::lastDayOf($month));
     }
 
     /**
@@ -91,7 +108,7 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     public static function months(Month $start, Month $end): self
     {
-        return new self($start->getFirstDay(), $end->getLastDay());
+        return new self(self::firstDayOf($start), self::lastDayOf($end));
     }
 
     /**
@@ -149,9 +166,10 @@ final readonly class Period implements JsonSerializable, Stringable
      * before the same date of the units that follow (from March 15 for one
      * month, it ends on April 14).
      *
-     * @param DateTimeInterface|string $start First day.
+     * @param DateTimeInterface|string $start First day, as in `between()`.
      * @param DateUnit $unit Unit of the period.
      * @param int $count Number of units, 1 or more.
+     * @throws InvalidDateException If a text is not a date written as `Y-m-d`.
      * @throws InvalidPeriodException If the number of units is less than 1.
      */
     public static function starting(
@@ -166,25 +184,10 @@ final readonly class Period implements JsonSerializable, Stringable
             ]);
         }
 
-        $start = DateParser::ensure($start);
+        $first = self::utc(self::dayOf($start));
+        $last = DateUnit::DAY->subtract($unit->add($first, $count), 1);
 
-        return new self($start, DateUnit::DAY->subtract($unit->add($start, $count), 1));
-    }
-
-    /**
-     * Gives the first day, at the start of the day.
-     */
-    public function getStart(): DateTimeImmutable
-    {
-        return $this->start;
-    }
-
-    /**
-     * Gives the last day, at the start of the day.
-     */
-    public function getEnd(): DateTimeImmutable
-    {
-        return $this->end;
+        return new self(self::key($first), self::key($last));
     }
 
     /**
@@ -321,8 +324,8 @@ final readonly class Period implements JsonSerializable, Stringable
         $days = $this->getDays() * $steps;
 
         return new self(
-            DateUnit::DAY->add($this->start, $days),
-            DateUnit::DAY->add($this->end, $days)
+            self::key(DateUnit::DAY->add($this->start, $days)),
+            self::key(DateUnit::DAY->add($this->end, $days))
         );
     }
 
@@ -357,7 +360,7 @@ final readonly class Period implements JsonSerializable, Stringable
             if (self::key($end) > self::key($this->end)) {
                 $end = $this->end;
             }
-            $periods[] = new self($start, $end);
+            $periods[] = new self(self::key($start), self::key($end));
             $start = DateUnit::DAY->add($end, 1);
             $index++;
         }
@@ -483,6 +486,49 @@ final readonly class Period implements JsonSerializable, Stringable
     private static function key(DateTimeInterface $date): string
     {
         return $date->format('Y-m-d');
+    }
+
+    /**
+     * The start of a day, written as `Y-m-d`, in UTC.
+     */
+    private static function utc(string $day): DateTimeImmutable
+    {
+        return new DateTimeImmutable($day, new DateTimeZone('UTC'));
+    }
+
+    /**
+     * The day of a date (the one it shows in its own zone) or of a text, which
+     * must be a date written as `Y-m-d`.
+     *
+     * @throws InvalidDateException If the text is not a date written as `Y-m-d`.
+     */
+    private static function dayOf(DateTimeInterface|string $date): string
+    {
+        if ($date instanceof DateTimeInterface) {
+            return self::key($date);
+        }
+
+        return DateNotation::reformat($date, 'Y-m-d') ?? throw new InvalidDateException([
+            'The date {date} is not valid in the format {format}.',
+            'date' => $date,
+            'format' => 'Y-m-d',
+        ]);
+    }
+
+    /**
+     * The first day of a month, written as `Y-m-d`.
+     */
+    private static function firstDayOf(Month $month): string
+    {
+        return $month->toString() . '-01';
+    }
+
+    /**
+     * The last day of a month, written as `Y-m-d`.
+     */
+    private static function lastDayOf(Month $month): string
+    {
+        return sprintf('%s-%02d', $month->toString(), $month->getDays());
     }
 
     /**

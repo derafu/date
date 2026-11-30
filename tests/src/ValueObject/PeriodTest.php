@@ -14,10 +14,12 @@ namespace Derafu\TestsDate\ValueObject;
 
 use DateTimeImmutable;
 use Derafu\Date\Enum\DateUnit;
+use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\InvalidPeriodException;
-use Derafu\Date\Support\DateParser;
+use Derafu\Date\Support\DateNotation;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
+use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -27,7 +29,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Period::class)]
 #[UsesClass(Month::class)]
 #[UsesClass(DateUnit::class)]
-#[UsesClass(DateParser::class)]
+#[UsesClass(DateNotation::class)]
 class PeriodTest extends TestCase
 {
     #[Test]
@@ -98,14 +100,95 @@ class PeriodTest extends TestCase
     }
 
     #[Test]
-    public function shouldGiveTheStartAndTheEnd(): void
+    public function shouldGiveTheMonthsOfTheStartAndTheEnd(): void
     {
-        $period = Period::between('2024-03-15 10:30', '2024-04-14 18:00');
+        $period = Period::between('2024-03-15', '2024-04-14');
 
-        $this->assertSame('2024-03-15 00:00:00', $period->getStart()->format('Y-m-d H:i:s'));
-        $this->assertSame('2024-04-14 00:00:00', $period->getEnd()->format('Y-m-d H:i:s'));
         $this->assertSame('2024-03', $period->getStartMonth()->toString());
         $this->assertSame('2024-04', $period->getEndMonth()->toString());
+    }
+
+    #[Test]
+    public function shouldTakeTheDayThatADateShowsInItsOwnZone(): void
+    {
+        // At 01:00 of November 2 in Tokyo it is still November 1 in UTC, and at
+        // 22:00 of November 30 in Santiago it is already December 1 in UTC: the
+        // date shows the day that it has where it is.
+        $tokyo = new DateTimeImmutable('2026-11-02T01:00:00+09:00');
+        $santiago = new DateTimeImmutable('2026-11-30T22:00:00-03:00');
+
+        $this->assertSame('2026-11-02/2026-11-30', Period::between($tokyo, $santiago)->toString());
+        $this->assertSame('2026-11-02/2026-11-30', Period::starting($tokyo, DateUnit::DAY, 29)->toString());
+    }
+
+    #[Test]
+    #[DataProvider('provideTextsThatAreNotDays')]
+    public function shouldRejectATextThatIsNotADayWrittenAsYearMonthDay(string $text): void
+    {
+        $this->expectException(InvalidDateException::class);
+        $this->expectExceptionMessage(sprintf('The date %s is not valid in the format Y-m-d.', $text));
+
+        Period::between($text, '2024-12-31');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideTextsThatAreNotDays(): array
+    {
+        return [
+            'with a time' => ['2024-03-15 10:30'],
+            'relative text' => ['tomorrow'],
+            'without the zeros' => ['2024-3-15'],
+            'day that the month does not have' => ['2024-02-31'],
+            'other format' => ['15/03/2024'],
+        ];
+    }
+
+    #[Test]
+    public function shouldRejectATextThatIsNotADayWhenItStartsAtThatDay(): void
+    {
+        $this->expectException(InvalidDateException::class);
+
+        Period::starting('2024-03-15 10:30', DateUnit::MONTH);
+    }
+
+    #[Test]
+    public function shouldWorkWithDaysOfTheCalendarWhateverTheDefaultZoneOfPhpIs(): void
+    {
+        // Samoa had no December 30, 2011 and Kiribati had no December 31, 1994:
+        // they are days of the calendar all the same.
+        $this->assertSame(
+            [3, '2011-12-29/2011-12-31'],
+            DefaultZone::run('Pacific/Apia', static function (): array {
+                $period = Period::between('2011-12-29', '2011-12-31');
+
+                return [$period->getDays(), $period->toString()];
+            })
+        );
+        $this->assertSame(
+            [3, '1994-12-30/1995-01-01'],
+            DefaultZone::run('Pacific/Kiritimati', static function (): array {
+                $period = Period::between('1994-12-30', '1995-01-01');
+
+                return [$period->getDays(), $period->toString()];
+            })
+        );
+        $this->assertSame(
+            '1994-12-01/1994-12-31',
+            DefaultZone::run('Pacific/Kiritimati', static fn (): string => Period::month(1994, 12)->toString())
+        );
+        $this->assertSame(
+            '1995-01-01/1995-01-02',
+            DefaultZone::run('Pacific/Kiritimati', static fn (): string => Period::between('1994-12-30', '1994-12-31')->next()->toString())
+        );
+        $this->assertSame(
+            ['2011-12-29/2011-12-29', '2011-12-30/2011-12-30', '2011-12-31/2011-12-31'],
+            DefaultZone::run('Pacific/Apia', static fn (): array => array_map(
+                static fn (Period $day): string => $day->toString(),
+                Period::between('2011-12-29', '2011-12-31')->split(DateUnit::DAY)
+            ))
+        );
     }
 
     #[Test]

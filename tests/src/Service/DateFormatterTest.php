@@ -13,13 +13,16 @@ declare(strict_types=1);
 namespace Derafu\TestsDate\Service;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Derafu\Date\Exception\InvalidMonthException;
+use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateFormatter;
+use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
-use Derafu\Date\Support\DateParser;
 use Derafu\Date\Translation\DateTranslationResourceProvider;
 use Derafu\Date\ValueObject\Month;
+use Derafu\TestsDate\Fixture\DefaultZone;
 use Derafu\Translation\Contract\TranslatableMessageInterface;
 use Derafu\Translation\TranslatorFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -32,6 +35,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[CoversClass(DateFormatter::class)]
 #[CoversClass(DateTranslationResourceProvider::class)]
 #[UsesClass(DateParser::class)]
+#[UsesClass(DateContext::class)]
 #[UsesClass(Month::class)]
 #[UsesClass(FixedClock::class)]
 #[UsesClass(SystemClock::class)]
@@ -43,8 +47,13 @@ class DateFormatterTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->formatter = new DateFormatter(new FixedClock('2024-01-15 12:00:00'));
+        $this->formatter = $this->formatter('UTC', '2024-01-15T12:00:00+00:00');
         $this->spanish = TranslatorFactory::create('es', [], [new DateTranslationResourceProvider()]);
+    }
+
+    private function formatter(string $zone, string $now): DateFormatter
+    {
+        return new DateFormatter(new DateContext(new DateTimeZone($zone), new FixedClock($now)));
     }
 
     private function inSpanish(TranslatableMessageInterface $message): string
@@ -165,6 +174,71 @@ class DateFormatterTest extends TestCase
             'only the two largest units' => ['2023-01-10 10:30:00', false, 'hace 1 año, 5 días', '1 year, 5 days ago'],
             'full details' => ['2023-01-10 10:30:00', true, 'hace 1 año, 5 días, 1 hora, 30 minutos', '1 year, 5 days, 1 hour, 30 minutes ago'],
         ];
+    }
+
+    /**
+     * The current moment is 2024-01-15 12:00:00.
+     *
+     * @return array<string, array{string, bool, string, string}>
+     */
+    public static function provideLeftData(): array
+    {
+        return [
+            'minutes left' => ['2024-01-15 12:15:00', false, 'en 15 minutos', 'in 15 minutes'],
+            'hours and minutes left' => ['2024-01-15 13:15:00', true, 'en 1 hora, 15 minutos', 'in 1 hour, 15 minutes'],
+            'one day left' => ['2024-01-16 12:00:00', false, 'en 1 día', 'in 1 day'],
+            'a week and days left' => ['2024-01-25 12:00:00', false, 'en 1 semana, 3 días', 'in 1 week, 3 days'],
+            'one month left' => ['2024-02-15 12:00:00', false, 'en 1 mes', 'in 1 month'],
+            'years left' => ['2026-01-15 12:00:00', false, 'en 2 años', 'in 2 years'],
+            'seconds left' => ['2024-01-15 12:00:30', false, 'en 30 segundos', 'in 30 seconds'],
+            'full details left' => ['2025-01-20 13:30:00', true, 'en 1 año, 5 días, 1 hora, 30 minutos', 'in 1 year, 5 days, 1 hour, 30 minutes'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideLeftData')]
+    public function shouldDescribeTheTimeThatIsLeftUntilADateInTheFuture(string $datetime, bool $full, string $spanish, string $english): void
+    {
+        $message = $this->formatter->formatElapsed($datetime, $full);
+
+        $this->assertSame($spanish, $this->inSpanish($message));
+        $this->assertSame($english, (string) $message);
+    }
+
+    #[Test]
+    public function shouldDescribeTheTimeBetweenTheDateAndTheMomentOfTheZoneOfTheFormatter(): void
+    {
+        // January 1, 2026 at 00:30 in Tokyo. The text '2026-01-01' is the start
+        // of that day in the zone of the formatter.
+        $now = '2026-01-01T00:30:00+09:00';
+
+        $this->assertSame(
+            'hace 30 minutos',
+            $this->inSpanish($this->formatter('Asia/Tokyo', $now)->formatElapsed('2026-01-01'))
+        );
+        $this->assertSame(
+            'en 8 horas, 30 minutos',
+            $this->inSpanish($this->formatter('UTC', $now)->formatElapsed('2026-01-01'))
+        );
+        $this->assertSame(
+            'en 11 horas, 30 minutos',
+            $this->inSpanish($this->formatter('America/Santiago', $now)->formatElapsed('2026-01-01'))
+        );
+    }
+
+    #[Test]
+    public function shouldDescribeTheDayThatADateShowsInItsOwnZone(): void
+    {
+        $formatter = $this->formatter('America/Santiago', '2026-11-30T12:00:00-03:00');
+        // Monday at 01:00 in Tokyo is still Sunday in Santiago.
+        $tokyo = new DateTimeImmutable('2026-11-30T01:00:00+09:00');
+
+        foreach (DefaultZone::ALL as $zone) {
+            DefaultZone::run($zone, function () use ($formatter, $tokyo): void {
+                $this->assertSame('Lunes, 30 de Noviembre del 2026', $this->inSpanish($formatter->formatDate($tokyo)));
+                $this->assertSame('Lunes, 30 de Noviembre del 2026', $this->inSpanish($formatter->formatDate('2026-11-30')));
+            });
+        }
     }
 
     #[Test]

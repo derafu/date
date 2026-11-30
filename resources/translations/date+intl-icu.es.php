@@ -71,6 +71,8 @@ return [
         '{count, plural, one {# segundo} other {# segundos}}',
     '{parts} ago' =>
         'hace {parts}',
+    'in {parts}' =>
+        'en {parts}',
     'just now' =>
         'recién',
 ];

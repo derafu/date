@@ -14,7 +14,6 @@ namespace Derafu\Date\Service;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use Derafu\Date\Support\DateParser;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -26,11 +25,13 @@ final class FixedClock implements ClockInterface
     private DateTimeImmutable $now;
 
     /**
-     * @param DateTimeInterface|string $now The moment that the clock gives.
+     * @param DateTimeInterface|string $now The moment that the clock gives. A
+     * text that does not say its zone is read in the default zone of PHP: give
+     * a date, or a text with its offset, to fix the moment in another one.
      */
     public function __construct(DateTimeInterface|string $now)
     {
-        $this->now = DateParser::ensure($now);
+        $this->now = (new DateParser())->ensure($now);
     }
 
     /**

@@ -2,6 +2,12 @@ imports:
     - { resource: '../../../resources/config/date-services.yaml' }
 
 services:
+    # The application works in a zone of its own: the services of the package
+    # read the texts and give the days in it.
+    Derafu\Date\Service\DateContext:
+        arguments:
+            $zone: !service { class: DateTimeZone, arguments: ['America/Santiago'] }
+
     # Consumer configuration belongs in YAML too. The tagged package provider
     # supplies its real catalogue to this translator.
     Symfony\Contracts\Translation\TranslatorInterface:
@@ -20,7 +26,9 @@ services:
         tags: [container.service_locator]
         arguments:
             -
-                'Psr\Clock\ClockInterface': '@Psr\Clock\ClockInterface'
+                'Derafu\Date\Service\DateContext': '@Derafu\Date\Service\DateContext'
+                'Derafu\Date\Contract\DateParserInterface': '@Derafu\Date\Contract\DateParserInterface'
+                'Derafu\Date\Contract\DateCalculatorInterface': '@Derafu\Date\Contract\DateCalculatorInterface'
                 'Derafu\Date\Contract\DateFormatterInterface': '@Derafu\Date\Contract\DateFormatterInterface'
                 'Derafu\Date\Translation\DateTranslationResourceProvider': '@Derafu\Date\Translation\DateTranslationResourceProvider'
                 'Symfony\Contracts\Translation\TranslatorInterface': '@Symfony\Contracts\Translation\TranslatorInterface'

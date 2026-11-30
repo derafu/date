@@ -23,6 +23,13 @@ use Derafu\Date\Exception\InvalidDateException;
  * `Y`). Adding months, quarters, semesters or years never overflows: the day
  * that the month of the result does not have is the last day of that month
  * (January 31 plus one month is the last day of February).
+ *
+ * A date keeps its time zone, and its time of the day as a clock shows it. If
+ * the zone skips that time on the day of the result (the clocks go forward), the
+ * result is the hour after it, and moving it back does not give the time that
+ * it had: in a zone where 00:30 of September 6 does not exist, September 5 at
+ * 00:30 plus one day is September 6 at 01:30, and minus one day is September 5
+ * at 01:30. The days of the calendar, as in a `Period`, do not have this.
  */
 enum DateUnit: string
 {
@@ -106,6 +113,14 @@ enum DateUnit: string
         $daysInMonth = (int) $date->setDate($year, $month, 1)->format('t');
         $day = min((int) $date->format('j'), $daysInMonth);
 
-        return $date->setDate($year, $month, $day);
+        // On its own, setDate() leaves a time that the zone skips as it was
+        // written, and the date shows a time that is not its moment. Writing the
+        // time again moves it to the hour after the skipped one.
+        return $date->setDate($year, $month, $day)->setTime(
+            (int) $date->format('G'),
+            (int) $date->format('i'),
+            (int) $date->format('s'),
+            (int) $date->format('u')
+        );
     }
 }

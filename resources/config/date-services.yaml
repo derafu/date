@@ -23,8 +23,23 @@ services:
         autoconfigure: true
         public: false
 
-    Psr\Clock\ClockInterface:
-        class: Derafu\Date\Service\SystemClock
+    # The time zone and the clock of the services. It has no interface: it only
+    # keeps them. The clock is the PSR-20 clock (`Psr\Clock\ClockInterface`) that
+    # the application has, which this file does not register: a Symfony
+    # application already has one, and without one the clock of the system is
+    # used. Without a zone it uses the one that the clock gives (for the clock
+    # of the system, the default zone of PHP). To work in another zone:
+    #
+    #   Derafu\Date\Service\DateContext:
+    #       arguments:
+    #           $zone: !service { class: DateTimeZone, arguments: ['America/Santiago'] }
+    Derafu\Date\Service\DateContext: ~
+
+    Derafu\Date\Contract\DateParserInterface:
+        class: Derafu\Date\Service\DateParser
+
+    Derafu\Date\Contract\DateCalculatorInterface:
+        class: Derafu\Date\Service\DateCalculator
 
     Derafu\Date\Contract\DateFormatterInterface:
         class: Derafu\Date\Service\DateFormatter

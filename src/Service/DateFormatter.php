@@ -14,15 +14,15 @@ namespace Derafu\Date\Service;
 
 use DateTimeInterface;
 use Derafu\Date\Contract\DateFormatterInterface;
-use Derafu\Date\Support\DateParser;
+use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Translation\Contract\TranslatableMessageInterface;
 use Derafu\Translation\TranslatableList;
 use Derafu\Translation\TranslatableMessage;
-use Psr\Clock\ClockInterface;
 
 /**
- * Describes dates, months and the time that has passed in words.
+ * Describes dates, months and the time that has passed in words, in the time
+ * zone and with the clock of its context.
  *
  * The names and the phrases are in the translation catalogues of the domain
  * `date`: the English text of each message is its id, and the catalogue of a
@@ -32,12 +32,23 @@ use Psr\Clock\ClockInterface;
 final class DateFormatter implements DateFormatterInterface
 {
     /**
-     * @param ClockInterface|null $clock Gives the current date, or `null` for
-     * the clock of the system.
+     * Time zone and clock of the formatter.
      */
-    public function __construct(
-        private readonly ?ClockInterface $clock = null
-    ) {
+    private readonly DateContext $context;
+
+    /**
+     * Reads the texts that the methods receive.
+     */
+    private readonly DateParserInterface $parser;
+
+    /**
+     * @param DateContext|null $context Time zone and clock. Without it, the
+     * default zone of PHP and the clock of the system.
+     */
+    public function __construct(?DateContext $context = null)
+    {
+        $this->context = $context ?? new DateContext();
+        $this->parser = new DateParser($this->context);
     }
 
     /**
@@ -47,7 +58,7 @@ final class DateFormatter implements DateFormatterInterface
         DateTimeInterface|string $date,
         bool $includeWeekday = true
     ): TranslatableMessageInterface {
-        $date = DateParser::ensure($date);
+        $date = $this->parser->ensure($date);
         $parameters = [
             'month' => $this->month((int) $date->format('n')),
             'day' => (int) $date->format('j'),
@@ -89,8 +100,7 @@ final class DateFormatter implements DateFormatterInterface
         DateTimeInterface|string $date,
         bool $full = false
     ): TranslatableMessageInterface {
-        $now = ($this->clock ?? new SystemClock())->now();
-        $diff = $now->diff(DateParser::ensure($date));
+        $diff = $this->context->now()->diff($this->parser->ensure($date));
 
         $weeks = intdiv($diff->d, 7);
         $units = [
@@ -118,11 +128,12 @@ final class DateFormatter implements DateFormatterInterface
             $parts = array_slice($parts, 0, 2);
         }
 
-        return new TranslatableMessage(
-            '{parts} ago',
-            ['parts' => TranslatableList::separated($parts, ', ')],
-            'date'
-        );
+        $parameters = ['parts' => TranslatableList::separated($parts, ', ')];
+
+        // The difference is negative when the date is before the current moment.
+        return $diff->invert === 1
+            ? new TranslatableMessage('{parts} ago', $parameters, 'date')
+            : new TranslatableMessage('in {parts}', $parameters, 'date');
     }
 
     /**

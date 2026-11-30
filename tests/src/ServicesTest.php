@@ -12,9 +12,13 @@ declare(strict_types=1);
 
 namespace Derafu\TestsDate;
 
+use Derafu\Date\Contract\DateCalculatorInterface;
 use Derafu\Date\Contract\DateFormatterInterface;
+use Derafu\Date\Contract\DateParserInterface;
+use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Translation\DateTranslationResourceProvider;
+use Derafu\Date\ValueObject\Month;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
@@ -32,11 +36,11 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[CoversNothing]
 final class ServicesTest extends TestCase
 {
-    private function loadContainer(): ContainerBuilder
+    private function loadContainer(string $file = 'services.yaml'): ContainerBuilder
     {
         $container = new ContainerBuilder();
         (new YamlFileLoader($container, new FileLocator(dirname(__DIR__) . '/fixtures/services')))
-            ->load('services.yaml');
+            ->load($file);
 
         return $container;
     }
@@ -63,14 +67,67 @@ final class ServicesTest extends TestCase
     public function testThePackageRegistersItsServicesByInterfaceAndKeepsThemPrivate(): void
     {
         $container = $this->loadContainer();
-        foreach ([ClockInterface::class, DateFormatterInterface::class] as $id) {
+        $interfaces = [
+            DateParserInterface::class,
+            DateCalculatorInterface::class,
+            DateFormatterInterface::class,
+        ];
+        foreach ($interfaces as $id) {
             self::assertTrue($container->hasDefinition($id));
             self::assertFalse($container->getDefinition($id)->isPublic());
         }
         self::assertFalse($container->has(SystemClock::class));
+        // The PSR-20 clock is the application's: the package does not register it.
+        self::assertFalse($container->has(ClockInterface::class));
+        self::assertFalse($container->getDefinition(DateContext::class)->isPublic());
         self::assertFalse($container->getDefinition(DateTranslationResourceProvider::class)->isPublic());
         $services = $this->services($container);
         self::assertSame($services->get(DateFormatterInterface::class), $services->get(DateFormatterInterface::class));
+    }
+
+    public function testTheServicesWorkInTheZoneThatTheApplicationConfigures(): void
+    {
+        $services = $this->services($this->loadContainer());
+        $context = $services->get(DateContext::class);
+        $parser = $services->get(DateParserInterface::class);
+        $calculator = $services->get(DateCalculatorInterface::class);
+        self::assertInstanceOf(DateContext::class, $context);
+        self::assertInstanceOf(DateParserInterface::class, $parser);
+        self::assertInstanceOf(DateCalculatorInterface::class, $calculator);
+
+        self::assertSame('America/Santiago', $context->getZone()->getName());
+        self::assertSame('2026-11-28T00:00:00-03:00', $parser->parse('2026-11-28')->format('c'));
+        self::assertSame('2026-09-30T00:00:00-03:00', $calculator->lastDay(Month::of(2026, 9))->format('c'));
+        self::assertSame('2026-09-01T00:00:00-04:00', $calculator->firstDay(Month::of(2026, 9))->format('c'));
+    }
+
+    public function testTheServicesUseTheClockOfTheSystemWhenTheApplicationHasNone(): void
+    {
+        $services = $this->services($this->loadContainer());
+        $context = $services->get(DateContext::class);
+        self::assertInstanceOf(DateContext::class, $context);
+
+        $before = time();
+        $now = $context->now()->getTimestamp();
+
+        self::assertGreaterThanOrEqual($before, $now);
+        self::assertLessThanOrEqual(time(), $now);
+    }
+
+    public function testTheServicesUseTheClockThatTheApplicationHas(): void
+    {
+        $services = $this->services($this->loadContainer('services-with-clock.yaml'));
+        $context = $services->get(DateContext::class);
+        $parser = $services->get(DateParserInterface::class);
+        $calculator = $services->get(DateCalculatorInterface::class);
+        self::assertInstanceOf(DateContext::class, $context);
+        self::assertInstanceOf(DateParserInterface::class, $parser);
+        self::assertInstanceOf(DateCalculatorInterface::class, $calculator);
+
+        self::assertSame('2026-11-28T23:30:00-03:00', $context->now()->format('c'));
+        self::assertSame('2026-11-29T00:00:00-03:00', $parser->parse('tomorrow')->format('c'));
+        self::assertSame('2026-11', (string) $calculator->currentMonth());
+        self::assertSame(20, $calculator->age('2006-11-28'));
     }
 
     public function testTheFormatterGivesMessagesThatTheConfiguredTranslatorTranslates(): void

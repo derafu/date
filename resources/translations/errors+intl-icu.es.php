@@ -13,8 +13,12 @@ declare(strict_types=1);
 return [
     'Invalid date string: {date}. {detail}' =>
         'La fecha {date} no es válida. {detail}',
+    'The date {date} does not say the whole day and it says a time zone, so it cannot be read against the clock.' =>
+        'La fecha {date} no indica el día completo e indica una zona horaria, por lo que no se puede leer contra el reloj.',
     'The date {date} is not valid in the format {format}.' =>
         'La fecha {date} no es válida en el formato {format}.',
+    'The date {date} does not exist in the time zone {zone}.' =>
+        'La fecha {date} no existe en la zona horaria {zone}.',
     'Invalid time unit: {unit}.' =>
         'La unidad de tiempo {unit} no es válida.',
     'Invalid month: {year}-{month}.' =>

@@ -15,9 +15,10 @@ namespace Derafu\TestsDate\ValueObject;
 use DateTimeImmutable;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Exception\InvalidMonthException;
+use Derafu\Date\Service\DateContext;
+use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
-use Derafu\Date\Support\DateParser;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -30,6 +31,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(FixedClock::class)]
 #[UsesClass(Period::class)]
 #[UsesClass(DateParser::class)]
+#[UsesClass(DateContext::class)]
 #[UsesClass(SystemClock::class)]
 #[UsesClass(DateUnit::class)]
 class MonthTest extends TestCase
@@ -43,6 +45,9 @@ class MonthTest extends TestCase
         $this->assertTrue($expected->equals(Month::fromInt(202511)));
         $this->assertTrue($expected->equals(Month::fromDate(new DateTimeImmutable('2025-11-30 23:59:59'))));
         $this->assertTrue($expected->equals(Month::current(new FixedClock('2025-11-05'))));
+        // The month is the one that the moment of the clock shows in its own zone.
+        $this->assertSame('2025-12', (string) Month::current(new FixedClock('2025-12-31T23:30:00-03:00')));
+        $this->assertSame('2026-01', (string) Month::current(new FixedClock('2026-01-01T00:30:00+09:00')));
         $this->assertSame(2025, $expected->getYear());
         $this->assertSame(11, $expected->getMonth());
     }
@@ -93,28 +98,23 @@ class MonthTest extends TestCase
 
     #[Test]
     #[DataProvider('provideDaysData')]
-    public function shouldGiveTheDaysOfTheMonth(int $period, string $first, string $last, int $days): void
+    public function shouldGiveTheNumberOfDaysOfTheMonth(int $period, int $days): void
     {
-        $month = Month::fromInt($period);
-
-        $this->assertSame($first, $month->getFirstDay()->format('Y-m-d'));
-        $this->assertSame($last, $month->getLastDay()->format('Y-m-d'));
-        $this->assertSame($days, $month->getDays());
-        $this->assertSame('00:00:00', $month->getFirstDay()->format('H:i:s'));
-        $this->assertSame('00:00:00', $month->getLastDay()->format('H:i:s'));
+        $this->assertSame($days, Month::fromInt($period)->getDays());
     }
 
     /**
-     * @return array<string, array{int, string, string, int}>
+     * @return array<string, array{int, int}>
      */
     public static function provideDaysData(): array
     {
         return [
-            'January' => [202401, '2024-01-01', '2024-01-31', 31],
-            'February normal' => [202302, '2023-02-01', '2023-02-28', 28],
-            'February leap' => [202402, '2024-02-01', '2024-02-29', 29],
-            'April' => [202404, '2024-04-01', '2024-04-30', 30],
-            'December' => [202412, '2024-12-01', '2024-12-31', 31],
+            'January' => [202401, 31],
+            'February normal' => [202302, 28],
+            'February leap' => [202402, 29],
+            'April' => [202404, 30],
+            'December' => [202412, 31],
+            'a month of the year 1' => [100101, 31],
         ];
     }
 

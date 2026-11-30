@@ -1,0 +1,19 @@
+imports:
+    - { resource: '../../../resources/config/date-services.yaml' }
+
+services:
+    # The application has a PSR-20 clock of its own (a Symfony application has
+    # one), and the services of the package use it.
+    Psr\Clock\ClockInterface:
+        class: Derafu\Date\Service\FixedClock
+        arguments: ['2026-11-28T23:30:00-03:00']
+
+    test.date_services:
+        class: Symfony\Component\DependencyInjection\ServiceLocator
+        public: true
+        tags: [container.service_locator]
+        arguments:
+            -
+                'Derafu\Date\Service\DateContext': '@Derafu\Date\Service\DateContext'
+                'Derafu\Date\Contract\DateParserInterface': '@Derafu\Date\Contract\DateParserInterface'
+                'Derafu\Date\Contract\DateCalculatorInterface': '@Derafu\Date\Contract\DateCalculatorInterface'

@@ -44,7 +44,9 @@ interface DateFormatterInterface
     public function formatMonth(Month|int $month): TranslatableMessageInterface;
 
     /**
-     * Describes the time that has passed since a date, as `3 days ago`.
+     * Describes the time between a date and the current moment: the time that
+     * has passed since a date in the past (`3 days ago`) or the time that is
+     * left until a date in the future (`in 3 days`).
      *
      * @param DateTimeInterface|string $date The date.
      * @param bool $full Whether every unit of time is described (`1 year, 5

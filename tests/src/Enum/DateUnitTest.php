@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Derafu\TestsDate\Enum;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Exception\InvalidDateException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -123,6 +124,38 @@ class DateUnitTest extends TestCase
     {
         $this->assertSame('2024-02-15', DateUnit::MONTH->add(new DateTimeImmutable('2024-01-15'))->format('Y-m-d'));
         $this->assertSame('2023-12-15', DateUnit::MONTH->subtract(new DateTimeImmutable('2024-01-15'))->format('Y-m-d'));
+    }
+
+    #[Test]
+    public function shouldKeepTheZoneAndTheTimeOfTheDate(): void
+    {
+        $date = new DateTimeImmutable('2026-11-28 10:30:00', new DateTimeZone('America/Santiago'));
+
+        foreach (DateUnit::cases() as $unit) {
+            $this->assertSame('America/Santiago', $unit->add($date)->getTimezone()->getName());
+            $this->assertSame('10:30:00', $unit->add($date)->format('H:i:s'));
+            $this->assertSame('10:30:00', $unit->subtract($date, 2)->format('H:i:s'));
+        }
+    }
+
+    #[Test]
+    public function shouldGiveTheHourAfterTheOneThatTheZoneSkips(): void
+    {
+        // Clocks go forward in Santiago on September 6, 2026 at 00:00, to 01:00.
+        $santiago = new DateTimeZone('America/Santiago');
+        $date = new DateTimeImmutable('2026-09-05 00:30', $santiago);
+
+        $this->assertSame('2026-09-06T01:30:00-03:00', DateUnit::DAY->add($date)->format('c'));
+        $this->assertSame(
+            '2026-09-06T01:30:00-03:00',
+            DateUnit::WEEK->add(new DateTimeImmutable('2026-08-30 00:30', $santiago))->format('c')
+        );
+        $this->assertSame(
+            '2026-09-06T01:30:00-03:00',
+            DateUnit::MONTH->add(new DateTimeImmutable('2026-08-06 00:30', $santiago))->format('c')
+        );
+        // Moving it back does not give the time that it had.
+        $this->assertSame('2026-09-05T01:30:00-04:00', DateUnit::DAY->subtract(DateUnit::DAY->add($date))->format('c'));
     }
 
     #[Test]

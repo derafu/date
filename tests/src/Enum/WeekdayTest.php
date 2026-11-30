@@ -31,4 +31,17 @@ class WeekdayTest extends TestCase
         $this->assertSame(Weekday::SUNDAY, Weekday::fromDate(new DateTimeImmutable('2024-01-21')));
         $this->assertSame(7, Weekday::SUNDAY->value);
     }
+
+    #[Test]
+    public function shouldTellWhichDaysAreTheWeekend(): void
+    {
+        $weekend = array_filter(Weekday::cases(), static fn (Weekday $day): bool => $day->isWeekend());
+
+        $this->assertSame([Weekday::SATURDAY, Weekday::SUNDAY], array_values($weekend));
+        $this->assertSame([Weekday::SATURDAY, Weekday::SUNDAY], Weekday::WEEKEND);
+        $this->assertFalse(Weekday::MONDAY->isWeekend());
+        $this->assertFalse(Weekday::FRIDAY->isWeekend());
+        $this->assertTrue(Weekday::SATURDAY->isWeekend());
+        $this->assertTrue(Weekday::SUNDAY->isWeekend());
+    }
 }

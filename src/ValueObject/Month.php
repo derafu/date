@@ -14,6 +14,7 @@ namespace Derafu\Date\ValueObject;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use Derafu\Date\Exception\InvalidMonthException;
 use Derafu\Date\Service\SystemClock;
 use JsonSerializable;
@@ -25,6 +26,9 @@ use Stringable;
  *
  * It is written as `AAAA-MM` (`2025-11`) and, for what keeps months as numbers,
  * as `AAAAMM` (`202511`). It does not change: moving it gives another month.
+ *
+ * A month is a part of the calendar and it has no time zone. The instant that
+ * its first or last day has in a zone is given by `DateCalculator`.
  */
 final readonly class Month implements JsonSerializable, Stringable
 {
@@ -112,7 +116,8 @@ final readonly class Month implements JsonSerializable, Stringable
     }
 
     /**
-     * Gives the month of a date.
+     * Gives the month of a date, the one that the date shows in its own time
+     * zone.
      */
     public static function fromDate(DateTimeInterface $date): self
     {
@@ -120,7 +125,9 @@ final readonly class Month implements JsonSerializable, Stringable
     }
 
     /**
-     * Gives the current month.
+     * Gives the current month, the one that the moment of the clock shows in
+     * its own time zone. `DateCalculator::currentMonth()` gives it in the zone
+     * of a context.
      *
      * @param ClockInterface|null $clock Gives the current date, or `null` for
      * the clock of the system.
@@ -144,30 +151,16 @@ final readonly class Month implements JsonSerializable, Stringable
     }
 
     /**
-     * Gives the first day of the month, at the start of the day.
-     */
-    public function getFirstDay(): DateTimeImmutable
-    {
-        return (new DateTimeImmutable('today'))
-            ->setDate($this->year, $this->month, 1)
-            ->setTime(0, 0)
-        ;
-    }
-
-    /**
-     * Gives the last day of the month, at the start of the day.
-     */
-    public function getLastDay(): DateTimeImmutable
-    {
-        return $this->getFirstDay()->setDate($this->year, $this->month, $this->getDays());
-    }
-
-    /**
      * Gives the number of days of the month.
      */
     public function getDays(): int
     {
-        return (int) $this->getFirstDay()->format('t');
+        $first = new DateTimeImmutable(
+            sprintf('%04d-%02d-01', $this->year, $this->month),
+            new DateTimeZone('UTC')
+        );
+
+        return (int) $first->format('t');
     }
 
     /**

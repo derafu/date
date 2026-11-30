@@ -13,9 +13,13 @@ declare(strict_types=1);
 namespace Derafu\TestsDate\Service;
 
 use DateTimeImmutable;
+use DateTimeZone;
+use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Service\DateContext;
+use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
-use Derafu\Date\Support\DateParser;
+use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -24,6 +28,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SystemClock::class)]
 #[CoversClass(FixedClock::class)]
 #[UsesClass(DateParser::class)]
+#[UsesClass(DateContext::class)]
 class ClockTest extends TestCase
 {
     #[Test]
@@ -38,6 +43,17 @@ class ClockTest extends TestCase
     }
 
     #[Test]
+    public function shouldGiveTheCurrentMomentInTheDefaultZoneOfPhp(): void
+    {
+        foreach (DefaultZone::ALL as $zone) {
+            $this->assertSame(
+                $zone,
+                DefaultZone::run($zone, static fn (): string => (new SystemClock())->now()->getTimezone()->getName())
+            );
+        }
+    }
+
+    #[Test]
     public function shouldGiveAlwaysTheSameMoment(): void
     {
         $clock = new FixedClock('2024-01-15 12:30:00');
@@ -48,5 +64,44 @@ class ClockTest extends TestCase
             '2025-05-01',
             (new FixedClock(new DateTimeImmutable('2025-05-01')))->now()->format('Y-m-d')
         );
+    }
+
+    #[Test]
+    public function shouldReadATextWithoutAZoneInTheDefaultZoneOfPhp(): void
+    {
+        $timestamps = [];
+        foreach (DefaultZone::ALL as $zone) {
+            $timestamps[$zone] = DefaultZone::run(
+                $zone,
+                static fn (): int => (new FixedClock('2026-11-28'))->now()->getTimestamp()
+            );
+        }
+
+        $this->assertSame(
+            ['UTC' => 1795824000, 'America/Santiago' => 1795834800, 'Asia/Tokyo' => 1795791600],
+            $timestamps
+        );
+    }
+
+    #[Test]
+    public function shouldKeepTheZoneOfAMomentThatHasOne(): void
+    {
+        $this->assertSame(
+            '2026-11-28T10:00:00+09:00',
+            (new FixedClock('2026-11-28T10:00:00+09:00'))->now()->format('c')
+        );
+        $this->assertSame(
+            'Asia/Tokyo',
+            (new FixedClock(new DateTimeImmutable('2026-11-28', new DateTimeZone('Asia/Tokyo'))))
+                ->now()->getTimezone()->getName()
+        );
+    }
+
+    #[Test]
+    public function shouldRejectATextThatIsNotAMoment(): void
+    {
+        $this->expectException(InvalidDateException::class);
+
+        new FixedClock('not a moment');
     }
 }

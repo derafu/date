@@ -13,11 +13,15 @@ declare(strict_types=1);
 namespace Derafu\TestsDate\ValueObject;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Derafu\Date\Enum\Weekday;
 use Derafu\Date\Exception\InvalidDateException;
-use Derafu\Date\Support\DateParser;
+use Derafu\Date\Service\DateContext;
+use Derafu\Date\Service\DateParser;
+use Derafu\Date\Service\SystemClock;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\WorkCalendar;
+use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -27,6 +31,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(WorkCalendar::class)]
 #[UsesClass(Month::class)]
 #[UsesClass(DateParser::class)]
+#[UsesClass(DateContext::class)]
+#[UsesClass(SystemClock::class)]
 #[UsesClass(Weekday::class)]
 class WorkCalendarTest extends TestCase
 {
@@ -209,6 +215,139 @@ class WorkCalendarTest extends TestCase
             'last working day before a weekend' => ['2024-03-29', [], true],
             'last working day of the year' => ['2024-12-31', [], true],
         ];
+    }
+
+    private function context(string $zone): DateContext
+    {
+        return new DateContext(new DateTimeZone($zone));
+    }
+
+    /**
+     * The first working day of November 2026, which starts on a Sunday.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function provideZones(): array
+    {
+        return [
+            'origin' => ['UTC', '2026-11-02T00:00:00+00:00'],
+            'behind, with daylight saving time' => ['America/Santiago', '2026-11-02T00:00:00-03:00'],
+            'ahead' => ['Asia/Tokyo', '2026-11-02T00:00:00+09:00'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideZones')]
+    public function shouldGiveTheWorkingDayOfAMonthInTheZoneOfTheCalendar(string $zone, string $expected): void
+    {
+        $month = Month::of(2026, 11);
+
+        foreach (DefaultZone::ALL as $default) {
+            $result = DefaultZone::run(
+                $default,
+                fn (): ?DateTimeImmutable => (new WorkCalendar([], context: $this->context($zone)))->getNthWorkingDay($month, 1)
+            );
+
+            $this->assertSame($expected, $result?->format('c'));
+        }
+    }
+
+    #[Test]
+    public function shouldGiveTheFirstHourOfAWorkingDayThatHasNoMidnight(): void
+    {
+        $calendar = new WorkCalendar([], [], $this->context('Africa/Cairo'));
+
+        // August 1, 2014 has no midnight in Cairo.
+        $this->assertSame(
+            '2014-08-01T01:00:00+03:00',
+            $calendar->getNthWorkingDay(Month::of(2014, 8), 1)?->format('c')
+        );
+    }
+
+    #[Test]
+    public function shouldKeepTheZoneOfTheCalendarInTheCalendarsThatItGives(): void
+    {
+        $calendar = new WorkCalendar([], context: $this->context('Asia/Tokyo'));
+        $month = Month::of(2026, 11);
+
+        $this->assertSame('2026-11-02T00:00:00+09:00', $calendar->withHolidays(['2026-11-30'])->getNthWorkingDay($month, 1)?->format('c'));
+        // Without Sunday in the weekend, November 1 is a working day.
+        $this->assertSame('2026-11-01T00:00:00+09:00', $calendar->withWeekend([Weekday::SATURDAY])->getNthWorkingDay($month, 1)?->format('c'));
+    }
+
+    #[Test]
+    public function shouldReadTheTextsInTheZoneOfTheCalendarAndKeepTheZoneOfTheDates(): void
+    {
+        $calendar = new WorkCalendar([], context: $this->context('America/Santiago'));
+        $tokyo = new DateTimeImmutable('2024-01-15T10:30:00+09:00');
+
+        $this->assertSame('2024-01-16T00:00:00-03:00', $calendar->addWorkingDays('2024-01-15', 1)->format('c'));
+        $this->assertSame('2024-01-16T10:30:00+09:00', $calendar->addWorkingDays($tokyo, 1)->format('c'));
+        $this->assertSame('2024-01-12T10:30:00+09:00', $calendar->subtractWorkingDays($tokyo, 1)->format('c'));
+    }
+
+    #[Test]
+    public function shouldTakeTheDayThatADateShowsInItsOwnZone(): void
+    {
+        $calendar = new WorkCalendar(['2024-01-16'], context: $this->context('America/Santiago'));
+        // It is Tuesday, January 16 in Tokyo and still Monday in Santiago.
+        $tokyo = new DateTimeImmutable('2024-01-16T01:00:00+09:00');
+
+        foreach (DefaultZone::ALL as $zone) {
+            DefaultZone::run($zone, function () use ($calendar, $tokyo): void {
+                $this->assertTrue($calendar->isHoliday($tokyo));
+                $this->assertFalse($calendar->isWorkingDay($tokyo));
+                $this->assertNull($calendar->getWorkingDayNumber($tokyo));
+                $this->assertSame(0, $calendar->countWorkingDays($tokyo, $tokyo));
+                $this->assertSame(1, $calendar->countWorkingDays('2024-01-15', $tokyo));
+            });
+        }
+        $this->assertTrue((new WorkCalendar([$tokyo]))->isHoliday('2024-01-16'));
+        $this->assertSame(['2024-01-16'], (new WorkCalendar([$tokyo]))->getHolidays());
+    }
+
+    #[Test]
+    public function shouldKeepTheTimeOfTheDateAcrossTheHourThatAZoneSkips(): void
+    {
+        // Clocks go forward in Santiago on September 6, 2026 at 00:00, to 01:00.
+        $calendar = new WorkCalendar([], [], $this->context('America/Santiago'));
+        $date = new DateTimeImmutable('2026-09-05 00:30', new DateTimeZone('America/Santiago'));
+
+        // The day that it gives has no 00:30: it is the hour after it.
+        $this->assertSame('2026-09-06T01:30:00-03:00', $calendar->addWorkingDays($date, 1)->format('c'));
+        // The days that follow keep the time that the date had.
+        $this->assertSame('2026-09-07T00:30:00-03:00', $calendar->addWorkingDays($date, 2)->format('c'));
+        $this->assertSame('2026-09-08T00:30:00-03:00', $calendar->addWorkingDays($date, 3)->format('c'));
+        $this->assertSame(
+            '2026-09-04T00:30:00-04:00',
+            $calendar->subtractWorkingDays(new DateTimeImmutable('2026-09-07 00:30', new DateTimeZone('America/Santiago')), 3)->format('c')
+        );
+    }
+
+    #[Test]
+    public function shouldCountTheDaysOfTheCalendarWhateverTheDefaultZoneOfPhpIs(): void
+    {
+        // Samoa had no December 30, 2011: it is a day of the calendar all the same.
+        $calendar = new WorkCalendar([], [], $this->context('UTC'));
+
+        $this->assertSame(3, DefaultZone::run(
+            'Pacific/Apia',
+            static fn (): int => $calendar->countWorkingDays('2011-12-29', '2011-12-31')
+        ));
+        $this->assertSame(31, DefaultZone::run(
+            'Pacific/Apia',
+            static fn (): ?int => $calendar->getWorkingDayNumber('2011-12-31')
+        ));
+    }
+
+    #[Test]
+    public function shouldCountTheDaysAcrossTheDayThatAZoneSkipsAnHourOf(): void
+    {
+        $calendar = new WorkCalendar([], [], $this->context('America/Santiago'));
+
+        $this->assertSame(3, $calendar->countWorkingDays('2026-09-05', '2026-09-07'));
+        $this->assertSame(6, $calendar->getWorkingDayNumber('2026-09-06'));
+        $this->assertSame('2026-09-06', $calendar->addWorkingDays('2026-09-05', 1)->format('Y-m-d'));
     }
 
     #[Test]

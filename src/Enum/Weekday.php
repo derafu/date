@@ -28,10 +28,25 @@ enum Weekday: int
     case SUNDAY = 7;
 
     /**
+     * The days of the weekend: Saturday and Sunday.
+     *
+     * @var list<self>
+     */
+    public const array WEEKEND = [self::SATURDAY, self::SUNDAY];
+
+    /**
      * Gives the day of the week of a date.
      */
     public static function fromDate(DateTimeInterface $date): self
     {
         return self::from((int) $date->format('N'));
+    }
+
+    /**
+     * Tells if the day is part of the weekend: Saturday or Sunday.
+     */
+    public function isWeekend(): bool
+    {
+        return in_array($this, self::WEEKEND, true);
     }
 }
