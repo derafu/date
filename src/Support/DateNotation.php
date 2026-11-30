@@ -75,6 +75,47 @@ final class DateNotation
     }
 
     /**
+     * Tells if a text is a week of the year in ISO 8601: `YYYY-Www`. The week
+     * must exist: the week 53 only exists in the years that have it.
+     */
+    public static function isIso8601Week(string $text): bool
+    {
+        if (preg_match('/^(?!0000)(\d{4})-W(\d{2})$/D', $text, $parts) !== 1) {
+            return false;
+        }
+
+        $year = (int) $parts[1];
+        $week = (int) $parts[2];
+
+        // The week 53 exists only if its Thursday is still in the same year.
+        $last = (new DateTimeImmutable('2000-01-01', new DateTimeZone('UTC')))->setISODate($year, 53);
+        $weeks = (int) $last->format('o') === $year ? 53 : 52;
+
+        return $week >= 1 && $week <= $weeks;
+    }
+
+    /**
+     * Tells if a text is a time of the day in ISO 8601: `HH:MM` or `HH:MM:SS`.
+     */
+    public static function isIso8601Time(string $text): bool
+    {
+        return preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D', $text) === 1;
+    }
+
+    /**
+     * Tells if a text is a date with a time and without a time zone in ISO 8601:
+     * `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS`. The date must exist.
+     */
+    public static function isIso8601LocalDateTime(string $text): bool
+    {
+        $pattern = '/^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D';
+
+        return preg_match($pattern, $text, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+        ;
+    }
+
+    /**
      * Writes a date that is in `Y-m-d` format in another format.
      *
      * @param string $date The date, exactly as `Y-m-d` (`2025-03-09`).
@@ -84,6 +125,11 @@ final class DateNotation
      */
     public static function reformat(string $date, string $format = 'd/m/Y'): ?string
     {
+        // PHP refuses a text with a null byte with an error, and it is not a date.
+        if (str_contains($date, "\0")) {
+            return null;
+        }
+
         // A day that the month does not have is moved to the next month, so
         // writing it again does not give the same text.
         $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC'));

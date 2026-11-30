@@ -227,6 +227,20 @@ class DateFormatterTest extends TestCase
     }
 
     #[Test]
+    public function shouldDescribeTheSameMomentInTheSameWayWhateverTheZoneItIsGivenIn(): void
+    {
+        // September 5 at 12:00 in Santiago, two days before the clock: the zone of the
+        // formatter has a day of 23 hours between them.
+        $formatter = $this->formatter('America/Santiago', '2026-09-07T12:00:00-03:00');
+        $santiago = new DateTimeImmutable('2026-09-05 12:00', new DateTimeZone('America/Santiago'));
+
+        foreach (['Santiago' => $santiago, 'UTC' => $santiago->setTimezone(new DateTimeZone('UTC')), 'Tokyo' => $santiago->setTimezone(new DateTimeZone('Asia/Tokyo'))] as $zone => $date) {
+            $this->assertSame('hace 2 días', $this->inSpanish($formatter->formatElapsed($date)), $zone);
+            $this->assertSame('2 days ago', (string) $formatter->formatElapsed($date), $zone);
+        }
+    }
+
+    #[Test]
     public function shouldDescribeTheDayThatADateShowsInItsOwnZone(): void
     {
         $formatter = $this->formatter('America/Santiago', '2026-11-30T12:00:00-03:00');

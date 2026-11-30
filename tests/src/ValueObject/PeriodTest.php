@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Derafu\TestsDate\ValueObject;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\InvalidPeriodException;
@@ -119,6 +120,148 @@ class PeriodTest extends TestCase
 
         $this->assertSame('2026-11-02/2026-11-30', Period::between($tokyo, $santiago)->toString());
         $this->assertSame('2026-11-02/2026-11-30', Period::starting($tokyo, DateUnit::DAY, 29)->toString());
+    }
+
+    /**
+     * Periods that are asked to leave the years 1 to 9999.
+     *
+     * @return array<string, array{callable(): mixed}>
+     */
+    public static function provideWhatLeavesTheYears(): array
+    {
+        return [
+            'the period of the last year, next' => [static fn () => Period::year(9999)->next()],
+            'the period of the first year, previous' => [static fn () => Period::year(1)->previous()],
+            'the last day, next' => [static fn () => Period::between('9999-12-31', '9999-12-31')->next()],
+            'the first day, previous' => [static fn () => Period::between('0001-01-01', '0001-01-01')->previous()],
+            'a month from the last day' => [static fn () => Period::starting('9999-12-31', DateUnit::MONTH)],
+            'two days from the last day' => [static fn () => Period::starting('9999-12-31', DateUnit::DAY, 2)],
+            'a week from the last days' => [static fn () => Period::starting('9999-12-30', DateUnit::WEEK)],
+            'more units than the years have' => [static fn () => Period::starting('2026-01-01', DateUnit::DAY, 3_660_001)],
+            'a year from the last year' => [static fn () => Period::starting('9999-06-01', DateUnit::YEAR)],
+            'the highest number of units' => [static fn () => Period::starting('2026-01-01', DateUnit::DAY, PHP_INT_MAX)],
+            'the highest number of steps' => [static fn () => Period::month(2026, 2)->next(PHP_INT_MAX)],
+            'the lowest number of steps, forward' => [static fn () => Period::month(2026, 2)->next(PHP_INT_MIN)],
+            'the lowest number of steps of a quarter' => [static fn () => Period::quarter(2026, 1)->next(PHP_INT_MIN)],
+            'the highest number of steps of a quarter' => [static fn () => Period::quarter(2026, 1)->next(PHP_INT_MAX)],
+            'the lowest number of steps of ten days' => [static fn () => Period::between('2026-01-01', '2026-01-10')->next(PHP_INT_MIN)],
+            'the highest number of steps of ten days' => [static fn () => Period::between('2026-01-01', '2026-01-10')->next(PHP_INT_MAX)],
+            'the lowest number of steps of a quarter, backward' => [static fn () => Period::quarter(2026, 1)->previous(PHP_INT_MIN)],
+            'the highest number of steps of ten days, backward' => [static fn () => Period::between('2026-01-01', '2026-01-10')->previous(PHP_INT_MAX)],
+            'minus more steps than the days of the years' => [static fn () => Period::month(2026, 2)->next(-3_660_001)],
+            'the highest number of months' => [static fn () => Period::starting('2026-01-01', DateUnit::MONTH, PHP_INT_MAX)],
+            'the highest number of years' => [static fn () => Period::starting('2026-01-01', DateUnit::YEAR, PHP_INT_MAX)],
+            'the highest number of weeks' => [static fn () => Period::starting('2026-01-01', DateUnit::WEEK, PHP_INT_MAX)],
+            'the lowest number of steps' => [static fn () => Period::month(2026, 2)->previous(PHP_INT_MIN)],
+            'more steps than the days of the years' => [static fn () => Period::month(2026, 2)->next(3_660_001)],
+            'a days period, many steps' => [static fn () => Period::between('2026-01-01', '2026-01-10')->next(1_000_000)],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideWhatLeavesTheYears')]
+    public function shouldRefuseAPeriodThatLeavesTheYears1To9999(callable $create): void
+    {
+        $this->expectException(InvalidPeriodException::class);
+        $this->expectExceptionMessage('The period is out of the years 1 to 9999.');
+
+        $create();
+    }
+
+    #[Test]
+    public function shouldWorkWithTheLastAndTheFirstDaysOfTheYears(): void
+    {
+        $last = Period::between('9999-12-31', '9999-12-31');
+        $first = Period::between('0001-01-01', '0001-01-01');
+
+        $this->assertSame(['9999-12-31/9999-12-31'], array_map(strval(...), $last->split(DateUnit::DAY)));
+        $this->assertSame(['0001-01-01/0001-01-01'], array_map(strval(...), $first->split(DateUnit::MONTH)));
+        $this->assertCount(12, Period::year(9999)->split(DateUnit::MONTH));
+        $this->assertCount(12, Period::year(9999)->getMonths());
+        $this->assertSame(12, Period::year(9999)->countMonths());
+        $this->assertSame('9999-12-31/9999-12-31', $last->next(0)->toString());
+        $this->assertSame('9999-12-30/9999-12-30', $last->previous()->toString());
+        $this->assertSame('0001-01-02/0001-01-02', $first->next()->toString());
+        $this->assertSame('9999-01-01/9999-12-31', Period::year(9999)->next(0)->toString());
+        $this->assertSame('9998-01-01/9998-12-31', Period::year(9999)->previous()->toString());
+    }
+
+    #[Test]
+    public function shouldMoveToAndFromTheLastMonthsOfTheYearsWithoutPassingThroughTheYear10000(): void
+    {
+        // The day after the end of these periods is the first day of the year 10000.
+        $this->assertSame('9999-01-01/9999-12-31', Period::starting('9999-01-01', DateUnit::YEAR)->toString());
+        $this->assertSame('9999-07-01/9999-12-31', Period::starting('9999-07-01', DateUnit::SEMESTER)->toString());
+        $this->assertSame('9999-10-01/9999-12-31', Period::starting('9999-10-01', DateUnit::QUARTER)->toString());
+        $this->assertSame('9999-12-01/9999-12-31', Period::starting('9999-12-01', DateUnit::MONTH)->toString());
+        $this->assertSame('9999-12-25/9999-12-31', Period::starting('9999-12-25', DateUnit::WEEK)->toString());
+        $this->assertSame('9999-12-01/9999-12-31', Period::month(9999, 11)->next()->toString());
+        $this->assertSame('9999-10-01/9999-12-31', Period::quarter(9999, 3)->next()->toString());
+        $this->assertSame('9999-12-01/9999-12-31', Period::month(9999, 12)->next(0)->toString());
+        $this->assertSame('9999-11-01/9999-11-30', Period::month(9999, 12)->previous()->toString());
+        $this->assertSame('9998-01-01/9998-12-31', Period::year(9999)->previous()->toString());
+        $this->assertSame('9999-12-18/9999-12-24', Period::between('9999-12-25', '9999-12-31')->previous()->toString());
+        $this->assertSame('9999-12-25/9999-12-31', Period::between('9999-12-18', '9999-12-24')->next()->toString());
+    }
+
+    #[Test]
+    public function shouldSplitWhenTheNextUnitsLeaveTheYears(): void
+    {
+        $periods = Period::between('9999-11-01', '9999-12-31')->split(DateUnit::YEAR);
+
+        $this->assertSame(['9999-11-01/9999-12-31'], array_map(strval(...), $periods));
+        // A number of units that no period can have: the period is one.
+        $this->assertSame(
+            ['2026-01-01/2026-12-31'],
+            array_map(strval(...), Period::year(2026)->split(DateUnit::MONTH, PHP_INT_MAX))
+        );
+    }
+
+    /**
+     * @return array<string, array{DateTimeImmutable|string, string}>
+     */
+    public static function provideDaysOutOfTheYears(): array
+    {
+        $utc = new DateTimeZone('UTC');
+
+        return [
+            'a date of the year 10000' => [(new DateTimeImmutable('2026-01-01', $utc))->setDate(10000, 1, 1), '10000-01-01'],
+            'a date of the year 0' => [(new DateTimeImmutable('2026-01-01', $utc))->setDate(0, 6, 1), '0000-06-01'],
+            'a text of the year 0' => ['0000-01-01', '0000-01-01'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideDaysOutOfTheYears')]
+    public function shouldRefuseADayOutOfTheYears1To9999(DateTimeImmutable|string $day, string $text): void
+    {
+        $this->expectException(InvalidDateException::class);
+        $this->expectExceptionMessage(sprintf('The date %s is out of the years 1 to 9999.', $text));
+
+        Period::between($day, '9999-12-31');
+    }
+
+    #[Test]
+    public function shouldNotContainADateOfTheYear10000InAPeriodThatReachesTheLastYear(): void
+    {
+        $utc = new DateTimeZone('UTC');
+        // The text of the day 10000-06-01 is between the texts of these two days.
+        $period = Period::between('1000-01-01', '9999-12-31');
+        $this->assertFalse($period->contains((new DateTimeImmutable('2026-06-01', $utc))->setDate(10000, 6, 1)));
+        $this->assertTrue($period->contains(new DateTimeImmutable('5000-06-01', $utc)));
+        $this->assertFalse($period->contains((new DateTimeImmutable('2026-06-01', $utc))->setDate(999, 6, 1)));
+    }
+
+    #[Test]
+    public function shouldNotContainADateOutOfTheYears1To9999(): void
+    {
+        $utc = new DateTimeZone('UTC');
+        $period = Period::between('2026-01-01', '2026-12-31');
+
+        // The texts of these days compare as if they were before the period.
+        $this->assertFalse($period->contains((new DateTimeImmutable('2026-06-01', $utc))->setDate(10000, 6, 1)));
+        $this->assertFalse($period->contains((new DateTimeImmutable('2026-06-01', $utc))->setDate(0, 6, 1)));
+        $this->assertTrue($period->contains(new DateTimeImmutable('2026-06-01', $utc)));
     }
 
     #[Test]

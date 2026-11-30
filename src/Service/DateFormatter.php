@@ -100,7 +100,11 @@ final class DateFormatter implements DateFormatterInterface
         DateTimeInterface|string $date,
         bool $full = false
     ): TranslatableMessageInterface {
-        $diff = $this->context->now()->diff($this->parser->ensure($date));
+        // Both moments on the clock of the zone of the context: PHP compares dates of
+        // different zones as instants and dates of the same zone as clocks, so the same
+        // moment would give a different text depending on the zone that it is in.
+        $zone = $this->context->getZone();
+        $diff = $this->context->now()->diff($this->parser->ensure($date)->setTimezone($zone));
 
         $weeks = intdiv($diff->d, 7);
         $units = [

@@ -110,6 +110,105 @@ class DateNotationTest extends TestCase
     }
 
     #[Test]
+    public function shouldNotReformatATextWithANullByte(): void
+    {
+        $this->assertNull(DateNotation::reformat("2026-11-28\0"));
+        $this->assertNull(DateNotation::reformat("\0"));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function provideWeeks(): array
+    {
+        return [
+            'first week' => ['2026-W01', true],
+            'week 52' => ['2025-W52', true],
+            'week 53 of a year that has it (it starts on a Thursday)' => ['2026-W53', true],
+            'week 53 of a leap year that has it' => ['2020-W53', true],
+            'week 53 of a year that does not have it' => ['2025-W53', false],
+            'week 53 of another year that does not have it' => ['2024-W53', false],
+            'week 0' => ['2026-W00', false],
+            'week 54' => ['2026-W54', false],
+            'the year 0' => ['0000-W01', false],
+            'one digit' => ['2026-W1', false],
+            'without the hyphen' => ['2026W01', false],
+            'lower case' => ['2026-w01', false],
+            'a line break at the end' => ["2026-W01\n", false],
+            'a date' => ['2026-11-28', false],
+            'empty' => ['', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideWeeks')]
+    public function shouldValidateAWeekInIso8601(string $text, bool $expected): void
+    {
+        $this->assertSame($expected, DateNotation::isIso8601Week($text));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function provideTimes(): array
+    {
+        return [
+            'midnight' => ['00:00', true],
+            'the last minute' => ['23:59', true],
+            'with seconds' => ['10:30:15', true],
+            'the last second' => ['23:59:59', true],
+            'the hour 24' => ['24:00', false],
+            'the minute 60' => ['10:60', false],
+            'the second 60' => ['10:30:60', false],
+            'one digit' => ['1:30', false],
+            'only the hour' => ['10', false],
+            'a colon at the end' => ['10:30:', false],
+            'a fraction' => ['10:30:15.5', false],
+            'a space at the end' => ['10:30 ', false],
+            'a line break at the end' => ["10:30\n", false],
+            'with a zone' => ['10:30Z', false],
+            'empty' => ['', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideTimes')]
+    public function shouldValidateATimeInIso8601(string $text, bool $expected): void
+    {
+        $this->assertSame($expected, DateNotation::isIso8601Time($text));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function provideLocalDateTimes(): array
+    {
+        return [
+            'a date and a time' => ['2026-11-28T10:30', true],
+            'with seconds' => ['2026-11-28T10:30:15', true],
+            'a leap day' => ['2024-02-29T00:00', true],
+            'a space instead of the T' => ['2026-11-28 10:30', false],
+            'the hour 24' => ['2026-11-28T24:00', false],
+            'a day that the month does not have' => ['2026-02-30T10:30', false],
+            'a leap day of a year that is not' => ['2026-02-29T10:30', false],
+            'with a zone' => ['2026-11-28T10:30Z', false],
+            'with an offset' => ['2026-11-28T10:30+03:00', false],
+            'without a time' => ['2026-11-28', false],
+            'with a fraction' => ['2026-11-28T10:30:15.5', false],
+            'the year 0' => ['0000-01-01T10:30', false],
+            'a line break at the end' => ["2026-11-28T10:30\n", false],
+            'empty' => ['', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideLocalDateTimes')]
+    public function shouldValidateALocalDateAndTimeInIso8601(string $text, bool $expected): void
+    {
+        $this->assertSame($expected, DateNotation::isIso8601LocalDateTime($text));
+    }
+
+    #[Test]
     #[DataProvider('provideReformatData')]
     public function shouldReformatADate(string $date, string $format, ?string $expected): void
     {

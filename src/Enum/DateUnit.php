@@ -41,6 +41,17 @@ enum DateUnit: string
     case YEAR = 'Y';
 
     /**
+     * More days than the years 1 to 9999 have: a number of steps of days or of
+     * weeks that is more than this leaves them whatever the date is.
+     */
+    private const int MAX_DAYS = 3_660_000;
+
+    /**
+     * More months than the years 1 to 9999 have.
+     */
+    private const int MAX_MONTHS = 120_000;
+
+    /**
      * Gives the unit of a code, in upper or lower case.
      *
      * @throws InvalidDateException If there is no unit with the code.
@@ -80,24 +91,64 @@ enum DateUnit: string
      *
      * @param DateTimeInterface $date The date.
      * @param int $steps Number of units.
+     * @throws InvalidDateException If the result is out of the years 1 to 9999.
      */
     public function add(DateTimeInterface $date, int $steps = 1): DateTimeImmutable
     {
+        $this->assertSteps($steps);
         $date = DateTimeImmutable::createFromInterface($date);
 
-        return match ($this) {
+        $result = match ($this) {
             self::DAY => $date->modify(sprintf('%+d days', $steps)),
             self::WEEK => $date->modify(sprintf('%+d days', $steps * 7)),
             default => self::addMonths($date, $steps * (int) $this->getMonths()),
         };
+
+        $year = (int) $result->format('Y');
+        if ($year < 1 || $year > 9999) {
+            throw new InvalidDateException([
+                'The date {date} is out of the years 1 to 9999.',
+                'date' => $result->format('Y-m-d'),
+            ]);
+        }
+
+        return $result;
     }
 
     /**
      * Moves a date backward by a number of units (forward if it is negative).
+     *
+     * @throws InvalidDateException If the result is out of the years 1 to 9999.
      */
     public function subtract(DateTimeInterface $date, int $steps = 1): DateTimeImmutable
     {
+        // The number is checked before it changes its sign: the lowest integer
+        // has no opposite.
+        $this->assertSteps($steps);
+
         return $this->add($date, -$steps);
+    }
+
+    /**
+     * Refuses a number of steps that leaves the years 1 to 9999 whatever the
+     * date is: it also keeps the calculation from overflowing an integer.
+     *
+     * @throws InvalidDateException If the number of steps is too large.
+     */
+    private function assertSteps(int $steps): void
+    {
+        $months = $this->getMonths();
+        $limit = $months === null
+            ? intdiv(self::MAX_DAYS, $this === self::WEEK ? 7 : 1)
+            : intdiv(self::MAX_MONTHS, $months)
+        ;
+
+        if ($steps > $limit || $steps < -$limit) {
+            throw new InvalidDateException([
+                'The number of steps {steps} leaves the years 1 to 9999.',
+                'steps' => $steps,
+            ]);
+        }
     }
 
     /**

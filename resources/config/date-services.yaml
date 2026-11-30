@@ -28,9 +28,12 @@ services:
     # the application has, which this file does not register: a Symfony
     # application already has one, and without one the clock of the system is
     # used. Without a zone it uses the one that the clock gives (for the clock
-    # of the system, the default zone of PHP). To work in another zone:
+    # of the system, the default zone of PHP). To work in another zone (the
+    # definition needs `autowire: true`, because the defaults of this file do not
+    # reach a definition of another file, and without it the clock is not injected):
     #
     #   Derafu\Date\Service\DateContext:
+    #       autowire: true
     #       arguments:
     #           $zone: !service { class: DateTimeZone, arguments: ['America/Santiago'] }
     Derafu\Date\Service\DateContext: ~

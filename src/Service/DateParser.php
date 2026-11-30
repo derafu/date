@@ -18,6 +18,7 @@ use DateTimeZone;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
+use Derafu\Date\Support\DateNotation;
 use Exception;
 
 /**
@@ -60,11 +61,11 @@ final class DateParser implements DateParserInterface
             $fields['error_count'] === 0
             && ($fields['year'] === false || $fields['month'] === false || $fields['day'] === false)
         ) {
-            return $this->readAgainstTheClock($date, $fields);
+            return $this->firstOccurrence($this->readAgainstTheClock($date, $fields));
         }
 
         try {
-            return new DateTimeImmutable($date, $this->context->getZone());
+            return $this->firstOccurrence(new DateTimeImmutable($date, $this->context->getZone()));
         } catch (Exception $e) {
             throw new InvalidDateException([
                 'Invalid date string: {date}. {detail}',
@@ -79,7 +80,10 @@ final class DateParser implements DateParserInterface
      */
     public function parseStrict(string $date, string $format = 'Y-m-d'): DateTimeImmutable
     {
-        $result = DateTimeImmutable::createFromFormat('!' . $format, $date, $this->context->getZone());
+        // PHP refuses a text with a null byte with an error, and it is not a date.
+        $result = str_contains($date, "\0") || str_contains($format, "\0")
+            ? false
+            : DateTimeImmutable::createFromFormat('!' . $format, $date, $this->context->getZone());
         if ($result === false || DateTimeImmutable::getLastErrors() !== false) {
             throw new InvalidDateException([
                 'The date {date} is not valid in the format {format}.',
@@ -92,7 +96,32 @@ final class DateParser implements DateParserInterface
             throw new SkippedDateException($date, $result->getTimezone()->getName());
         }
 
-        return $result;
+        return $this->firstOccurrence($result);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function parseIso8601(string $date): DateTimeImmutable
+    {
+        if (!DateNotation::isIso8601($date)) {
+            throw new InvalidDateException([
+                'The date {date} is not an absolute date in ISO 8601.',
+                'date' => $date,
+            ]);
+        }
+
+        // PHP reads what isIso8601() accepts without moving the day, so what can
+        // differ from what was written is a time that the zone skips.
+        $result = new DateTimeImmutable($date, $this->context->getZone());
+
+        /** @var array{year: int|false, month: int|false, day: int|false, hour: int|false, minute: int|false, second: int|false} $written */
+        $written = date_parse($date);
+        if (!$this->keepsWhatWasWritten($result, $written)) {
+            throw new SkippedDateException($date, $result->getTimezone()->getName());
+        }
+
+        return $this->firstOccurrence($result);
     }
 
     /**
@@ -139,6 +168,44 @@ final class DateParser implements DateParserInterface
         };
 
         return $this->parseStrict($day->format('Y-m-d'));
+    }
+
+    /**
+     * Gives a time that happens twice, when the clocks go back, as its first
+     * occurrence.
+     *
+     * PHP does not always choose it: for the start of some days (the 17th of
+     * March 2019 in Casey, the 30th of October 2015 in Amman) it chooses the
+     * second one, an hour or more later. The wall times of the seconds after the
+     * clocks go back already happened before: the first occurrence is the same
+     * wall time at the offset that was before.
+     */
+    private function firstOccurrence(DateTimeImmutable $date): DateTimeImmutable
+    {
+        $zone = $date->getTimezone();
+        $moment = $date->getTimestamp();
+
+        // A zone that is an offset (+03:00, Z) has no changes of time, and PHP says
+        // it with `false`.
+        /** @var list<array{ts: int, time: string, offset: int, isdst: bool, abbr: string}>|false $transitions */
+        $transitions = $zone->getTransitions($moment - 86400, $moment + 1);
+        if ($transitions === false) {
+            return $date;
+        }
+
+        $offset = $transitions[0]['offset'];
+        foreach ($transitions as $transition) {
+            $change = $transition['offset'] - $offset;
+            $offset = $transition['offset'];
+            if ($change < 0 && $moment >= $transition['ts'] && $moment - $transition['ts'] < -$change) {
+                return $date->setTimezone(new DateTimeZone('UTC'))
+                    ->modify(sprintf('%+d seconds', $change))
+                    ->setTimezone($zone)
+                ;
+            }
+        }
+
+        return $date;
     }
 
     /**

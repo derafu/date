@@ -67,6 +67,25 @@ interface DateParserInterface
     public function parseStrict(string $date, string $format = 'Y-m-d'): DateTimeImmutable;
 
     /**
+     * Reads an absolute date in ISO 8601, the texts that
+     * `DateNotation::isIso8601()` accepts, at the start of the day when it has
+     * no time.
+     *
+     * It is strict in what `parse()` is lenient: the text must be an absolute
+     * date (a relative text, another format or a day that the month does not
+     * have is refused) and the zone must have it: a time that the zone skips when
+     * the clocks go forward is refused, instead of being moved to the hour after
+     * it. A time that happens twice is read as its first occurrence. A text
+     * without a zone is read in the zone of the parser, and one with `Z` or an
+     * offset keeps it.
+     *
+     * @throws SkippedDateException If the zone skips the date.
+     * @throws InvalidDateException If the text is not an absolute date in ISO
+     * 8601.
+     */
+    public function parseIso8601(string $date): DateTimeImmutable;
+
+    /**
      * Gives a date from a date or a text. A date keeps its own zone.
      *
      * @throws InvalidDateException If the text is not a date.

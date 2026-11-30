@@ -13,8 +13,20 @@ declare(strict_types=1);
 return [
     'Invalid date string: {date}. {detail}' =>
         'La fecha {date} no es válida. {detail}',
+    'The period is out of the years 1 to 9999.' =>
+        'El período sale de los años 1 a 9999.',
+    'The weekend cannot be every day of the week.' =>
+        'El fin de semana no puede ser todos los días de la semana.',
+    'The number of years must be {max} or less, {total} was given.' =>
+        'El número de años debe ser {max} o menos, se indicó {total}.',
+    'The date {date} is out of the years 1 to 9999.' =>
+        'La fecha {date} está fuera de los años 1 a 9999.',
+    'The number of steps {steps} leaves the years 1 to 9999.' =>
+        'El número de pasos {steps} sale de los años 1 a 9999.',
     'The date {date} does not say the whole day and it says a time zone, so it cannot be read against the clock.' =>
         'La fecha {date} no indica el día completo e indica una zona horaria, por lo que no se puede leer contra el reloj.',
+    'The date {date} is not an absolute date in ISO 8601.' =>
+        'La fecha {date} no es una fecha absoluta en ISO 8601.',
     'The date {date} is not valid in the format {format}.' =>
         'La fecha {date} no es válida en el formato {format}.',
     'The date {date} does not exist in the time zone {zone}.' =>
@@ -23,6 +35,8 @@ return [
         'La unidad de tiempo {unit} no es válida.',
     'Invalid month: {year}-{month}.' =>
         'El mes {year}-{month} no es válido.',
+    'The month {month} cannot be written as a number AAAAMM: its year has less than four digits.' =>
+        'El mes {month} no se puede escribir como un número AAAAMM: su año tiene menos de cuatro dígitos.',
     'Invalid month text: {month}.' =>
         'El texto {month} no es un mes, debe escribirse AAAA-MM.',
     'Invalid month period: {period}.' =>

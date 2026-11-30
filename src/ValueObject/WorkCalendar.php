@@ -35,6 +35,11 @@ use Derafu\Date\Service\DateParser;
 final readonly class WorkCalendar
 {
     /**
+     * More days than the years 1 to 9999 have.
+     */
+    private const int MAX_DAYS = 3_660_000;
+
+    /**
      * Holidays, as a set of dates written as `Y-m-d`.
      *
      * @var array<string, true>
@@ -64,13 +69,18 @@ final readonly class WorkCalendar
      * @param list<Weekday> $weekend Days of the week that are not working days.
      * @param DateContext|null $context Time zone to read the texts in and to
      * give the working days in. Without it, the default zone of PHP.
-     * @throws InvalidDateException If a holiday is not a date.
+     * @throws InvalidDateException If a holiday is not a date, or the weekend is
+     * every day of the week: there would be no working days.
      */
     public function __construct(
         iterable $holidays = [],
         array $weekend = Weekday::WEEKEND,
         ?DateContext $context = null
     ) {
+        if (count(array_unique(array_map(static fn (Weekday $day): int => $day->value, $weekend))) === 7) {
+            throw new InvalidDateException('The weekend cannot be every day of the week.');
+        }
+
         $this->context = $context ?? new DateContext();
         $this->parser = new DateParser($this->context);
 
@@ -154,10 +164,6 @@ final readonly class WorkCalendar
      */
     public function addWorkingDays(DateTimeInterface|string $date, int $days): DateTimeImmutable
     {
-        if ($days < 0) {
-            return $this->subtractWorkingDays($date, -$days);
-        }
-
         return $this->moveWorkingDays($this->parser->ensure($date), $days, 1);
     }
 
@@ -170,10 +176,6 @@ final readonly class WorkCalendar
      */
     public function subtractWorkingDays(DateTimeInterface|string $date, int $days): DateTimeImmutable
     {
-        if ($days < 0) {
-            return $this->addWorkingDays($date, -$days);
-        }
-
         return $this->moveWorkingDays($this->parser->ensure($date), $days, -1);
     }
 
@@ -188,10 +190,10 @@ final readonly class WorkCalendar
             return null;
         }
 
-        $last = $date->format('Y-m-d');
+        $last = $this->utc($date);
         $number = 0;
         $current = $this->utc($date)->modify('first day of this month');
-        while ($current->format('Y-m-d') <= $last) {
+        while ($current <= $last) {
             if ($this->isWorking($current)) {
                 $number++;
             }
@@ -239,9 +241,14 @@ final readonly class WorkCalendar
             return false;
         }
 
-        return !Month::fromDate($date)->equals(
-            Month::fromDate($this->addWorkingDays($date, 1))
-        );
+        try {
+            $next = $this->addWorkingDays($date, 1);
+        } catch (InvalidDateException) {
+            // There are no more days: the last one of the years 1 to 9999.
+            return true;
+        }
+
+        return !Month::fromDate($date)->equals(Month::fromDate($next));
     }
 
     /**
@@ -252,10 +259,11 @@ final readonly class WorkCalendar
         DateTimeInterface|string $to
     ): int {
         $current = $this->utc($this->parser->ensure($from));
-        $last = $this->parser->ensure($to)->format('Y-m-d');
+        $last = $this->utc($this->parser->ensure($to));
 
+        // The days are dates in UTC, so they compare as moments, also after the year 9999.
         $count = 0;
-        while ($current->format('Y-m-d') <= $last) {
+        while ($current <= $last) {
             if ($this->isWorking($current)) {
                 $count++;
             }
@@ -284,11 +292,38 @@ final readonly class WorkCalendar
      */
     private function moveWorkingDays(DateTimeImmutable $date, int $days, int $direction): DateTimeImmutable
     {
+        // There are not more working days than the days of the years 1 to 9999. The
+        // number is checked before it changes its sign: the lowest integer has no
+        // opposite.
+        if ($days > self::MAX_DAYS || $days < -self::MAX_DAYS) {
+            throw new InvalidDateException([
+                'The number of steps {steps} leaves the years 1 to 9999.',
+                'steps' => $days,
+            ]);
+        }
+
+        // A negative number of days goes the other way.
+        if ($days < 0) {
+            $days = -$days;
+            $direction = -$direction;
+        }
+
         $current = $this->utc($date);
         $offset = 0;
         while ($days > 0) {
             $current = $current->modify(sprintf('%+d day', $direction));
             $offset += $direction;
+
+            // The years 1 to 9999 end: a number of days that leaves them, as any
+            // other, ends here instead of looking for working days forever.
+            $year = (int) $current->format('Y');
+            if ($year < 1 || $year > 9999) {
+                throw new InvalidDateException([
+                    'The date {date} is out of the years 1 to 9999.',
+                    'date' => $current->format('Y-m-d'),
+                ]);
+            }
+
             if ($this->isWorking($current)) {
                 $days--;
             }

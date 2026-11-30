@@ -65,7 +65,7 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public static function fromString(string $month): self
     {
-        if (preg_match('/^(\d{4})-(\d{2})$/', $month, $matches) !== 1) {
+        if (preg_match('/^(\d{4})-(\d{2})$/D', $month, $matches) !== 1) {
             throw new InvalidMonthException([
                 'Invalid month text: {month}.',
                 'month' => $month,
@@ -181,10 +181,7 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public function next(int $steps = 1): self
     {
-        $total = $this->year * 12 + $this->month - 1 + $steps;
-        $year = (int) floor($total / 12);
-
-        return self::of($year, $total - $year * 12 + 1);
+        return $this->move(intdiv($steps, 12), $steps % 12);
     }
 
     /**
@@ -195,7 +192,24 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public function previous(int $steps = 1): self
     {
-        return $this->next(-$steps);
+        return $this->move(-intdiv($steps, 12), -($steps % 12));
+    }
+
+    /**
+     * Moves the month by some years and some months.
+     *
+     * A number of steps is divided by 12 before it is added, so that the
+     * calculation does not overflow an integer, and the lowest integer has an
+     * opposite for the years and the months that it gives.
+     *
+     * @throws InvalidMonthException If the result is out of the years 1 to 9999.
+     */
+    private function move(int $years, int $months): self
+    {
+        $month = $this->month - 1 + $months;
+        $carry = (int) floor($month / 12);
+
+        return self::of($this->year + $years + $carry, $month - $carry * 12 + 1);
     }
 
     /**
@@ -244,6 +258,15 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public function toInt(): int
     {
+        // `AAAAMM` has four digits for the year: a number for an earlier month would
+        // not be read back by `fromInt()`.
+        if ($this->year < 1000) {
+            throw new InvalidMonthException([
+                'The month {month} cannot be written as a number AAAAMM: its year has less than four digits.',
+                'month' => $this->toString(),
+            ]);
+        }
+
         return $this->year * 100 + $this->month;
     }
 

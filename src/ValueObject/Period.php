@@ -17,10 +17,12 @@ use DateTimeInterface;
 use DateTimeZone;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\Exception\InvalidMonthException;
 use Derafu\Date\Exception\InvalidPeriodException;
 use Derafu\Date\Support\DateNotation;
 use JsonSerializable;
 use Stringable;
+use Throwable;
 
 /**
  * A period: a range of days, from a first day to a last day, both included.
@@ -36,6 +38,12 @@ use Stringable;
 final readonly class Period implements JsonSerializable, Stringable
 {
     /**
+     * More days than the years 1 to 9999 have: a number of steps that is more
+     * than this leaves them whatever the period is.
+     */
+    private const int MAX_STEPS = 3_660_000;
+
+    /**
      * First day, as the start of that day in UTC: the days are counted and
      * moved without the changes of time of any zone.
      */
@@ -49,10 +57,15 @@ final readonly class Period implements JsonSerializable, Stringable
     /**
      * @param string $start First day, written as `Y-m-d`.
      * @param string $end Last day, written as `Y-m-d`.
-     * @throws InvalidPeriodException If the end is before the start.
+     * @throws InvalidPeriodException If the end is before the start, or a day is
+     * out of the years 1 to 9999.
      */
     private function __construct(string $start, string $end)
     {
+        if (!self::isSupported($start) || !self::isSupported($end)) {
+            throw self::outOfYears();
+        }
+
         if ($end < $start) {
             throw new InvalidPeriodException([
                 'The end of the period {end} cannot be before its start {start}.',
@@ -170,7 +183,8 @@ final readonly class Period implements JsonSerializable, Stringable
      * @param DateUnit $unit Unit of the period.
      * @param int $count Number of units, 1 or more.
      * @throws InvalidDateException If a text is not a date written as `Y-m-d`.
-     * @throws InvalidPeriodException If the number of units is less than 1.
+     * @throws InvalidPeriodException If the number of units is less than 1, or the
+     * period is out of the years 1 to 9999.
      */
     public static function starting(
         DateTimeInterface|string $start,
@@ -184,8 +198,19 @@ final readonly class Period implements JsonSerializable, Stringable
             ]);
         }
 
+        // More units than the years 1 to 9999 have (this also keeps the calculation of
+        // the last day from overflowing an integer).
+        if ($count > self::MAX_STEPS) {
+            throw self::outOfYears();
+        }
+
         $first = self::utc(self::dayOf($start));
-        $last = DateUnit::DAY->subtract($unit->add($first, $count), 1);
+
+        try {
+            $last = self::lastDayOfUnits($first, $unit, $count);
+        } catch (InvalidDateException $e) {
+            throw self::outOfYears($e);
+        }
 
         return new self(self::key($first), self::key($last));
     }
@@ -225,9 +250,11 @@ final readonly class Period implements JsonSerializable, Stringable
             ;
         }
 
-        $key = self::key($other);
+        // The days are compared as numbers: the texts of the days of a date out of the
+        // years 1 to 9999 do not compare with the ones of the days of the period.
+        $day = self::dayNumber($other);
 
-        return $key >= self::key($this->start) && $key <= self::key($this->end);
+        return $day >= self::dayNumber($this->start) && $day <= self::dayNumber($this->end);
     }
 
     /**
@@ -257,12 +284,10 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     public function getMonths(): array
     {
+        $first = $this->getStartMonth();
         $months = [];
-        $month = $this->getStartMonth();
-        $last = $this->getEndMonth();
-        while (!$month->isAfter($last)) {
-            $months[] = $month;
-            $month = $month->next();
+        for ($index = 0, $count = $this->countMonths(); $index < $count; $index++) {
+            $months[] = $first->next($index);
         }
 
         return $months;
@@ -309,31 +334,49 @@ final readonly class Period implements JsonSerializable, Stringable
      * A period that is a whole number of months from its first day (a month, a
      * quarter, or from March 15 to April 14) moves by that number of months. Any
      * other period moves by the same number of days.
+     *
+     * @throws InvalidPeriodException If the result is out of the years 1 to 9999.
      */
     public function next(int $steps = 1): self
     {
-        $months = $this->getWholeMonths();
-        if ($months !== null) {
-            return self::starting(
-                DateUnit::MONTH->add($this->start, $months * $steps),
-                DateUnit::MONTH,
-                $months
-            );
+        if ($steps > self::MAX_STEPS || $steps < -self::MAX_STEPS) {
+            throw self::outOfYears();
         }
 
-        $days = $this->getDays() * $steps;
+        try {
+            $months = $this->getWholeMonths();
+            if ($months !== null) {
+                return self::starting(
+                    DateUnit::MONTH->add($this->start, $months * $steps),
+                    DateUnit::MONTH,
+                    $months
+                );
+            }
 
-        return new self(
-            self::key(DateUnit::DAY->add($this->start, $days)),
-            self::key(DateUnit::DAY->add($this->end, $days))
-        );
+            $days = $this->getDays() * $steps;
+
+            return new self(
+                self::key(DateUnit::DAY->add($this->start, $days)),
+                self::key(DateUnit::DAY->add($this->end, $days))
+            );
+        } catch (InvalidDateException|InvalidMonthException $e) {
+            throw self::outOfYears($e);
+        }
     }
 
     /**
      * Gives the period that is before this one, with the same length.
+     *
+     * @throws InvalidPeriodException If the result is out of the years 1 to 9999.
      */
     public function previous(int $steps = 1): self
     {
+        // The number is checked before it changes its sign: the lowest integer
+        // has no opposite.
+        if ($steps > self::MAX_STEPS || $steps < -self::MAX_STEPS) {
+            throw self::outOfYears();
+        }
+
         return $this->next(-$steps);
     }
 
@@ -354,18 +397,25 @@ final readonly class Period implements JsonSerializable, Stringable
 
         $periods = [];
         $start = $this->start;
-        $index = 1;
-        while (self::key($start) <= self::key($this->end)) {
-            $end = DateUnit::DAY->subtract($unit->add($this->start, $index * $count), 1);
-            if (self::key($end) > self::key($this->end)) {
+        for ($index = 1; ; $index++) {
+            try {
+                $end = DateUnit::DAY->subtract($unit->add($this->start, $index * $count), 1);
+            } catch (InvalidDateException) {
+                // The units that follow leave the years 1 to 9999: this period ends
+                // before them.
                 $end = $this->end;
             }
-            $periods[] = new self(self::key($start), self::key($end));
-            $start = DateUnit::DAY->add($end, 1);
-            $index++;
-        }
 
-        return $periods;
+            // The days are dates in UTC, so they compare as moments, whatever the
+            // years are.
+            $end = min($end, $this->end);
+            $periods[] = new self(self::key($start), self::key($end));
+            if ($end == $this->end) {
+                return $periods;
+            }
+
+            $start = DateUnit::DAY->add($end, 1);
+        }
     }
 
     /**
@@ -470,14 +520,49 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private function getWholeMonths(): ?int
     {
-        $after = DateUnit::DAY->add($this->end, 1);
-        $months = Month::fromDate($this->start)->monthsUntil(Month::fromDate($after));
+        // The day after the end is the first day of the year 10000 for a period that
+        // ends on the last day of the years: it is calculated without their limits.
+        $after = $this->end->modify('+1 day');
+        $months = ((int) $after->format('Y') - (int) $this->start->format('Y')) * 12
+            + (int) $after->format('n') - (int) $this->start->format('n');
 
-        if ($months < 1 || self::key(DateUnit::MONTH->add($this->start, $months)) !== self::key($after)) {
-            return null;
+        // A period that is less than a month from its first day is never the day after
+        // the same day of a month: it has not got whole months.
+        return self::addMonths($this->start, $months) == $after ? $months : null;
+    }
+
+    /**
+     * Gives the last day of some units that start on a day: the day before the
+     * same day of the units that follow.
+     *
+     * The day that follows the last one can be the first day of the year 10000,
+     * for the period that ends on the last day of the years: the calculation does
+     * not have their limits, and the caller checks the last day.
+     *
+     * @throws InvalidDateException If the days are out of the years 1 to 9999.
+     */
+    private static function lastDayOfUnits(DateTimeImmutable $first, DateUnit $unit, int $count): DateTimeImmutable
+    {
+        $months = $unit->getMonths();
+        if ($months === null) {
+            return DateUnit::DAY->add($first, $count * ($unit === DateUnit::WEEK ? 7 : 1) - 1);
         }
 
-        return $months;
+        return self::addMonths($first, $count * $months)->modify('-1 day');
+    }
+
+    /**
+     * Gives the day of some months after a day, or the last day of that month if
+     * it does not have the day. It has no limits of years.
+     */
+    private static function addMonths(DateTimeImmutable $day, int $months): DateTimeImmutable
+    {
+        $index = (int) $day->format('Y') * 12 + (int) $day->format('n') - 1 + $months;
+        $year = intdiv($index, 12);
+        $month = $index % 12 + 1;
+        $days = (int) $day->setDate($year, $month, 1)->format('t');
+
+        return $day->setDate($year, $month, min((int) $day->format('j'), $days));
     }
 
     /**
@@ -486,6 +571,23 @@ final readonly class Period implements JsonSerializable, Stringable
     private static function key(DateTimeInterface $date): string
     {
         return $date->format('Y-m-d');
+    }
+
+    /**
+     * Tells if a day, written as `Y-m-d`, is in the years 1 to 9999: with four
+     * digits for the year, the texts of the days compare as the days do.
+     */
+    private static function isSupported(string $day): bool
+    {
+        return preg_match('/^(?!0000)\d{4}-\d{2}-\d{2}$/D', $day) === 1;
+    }
+
+    /**
+     * The error of a period that leaves the years 1 to 9999.
+     */
+    private static function outOfYears(?Throwable $previous = null): InvalidPeriodException
+    {
+        return new InvalidPeriodException(['The period is out of the years 1 to 9999.'], 0, $previous);
     }
 
     /**
@@ -504,15 +606,22 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private static function dayOf(DateTimeInterface|string $date): string
     {
-        if ($date instanceof DateTimeInterface) {
-            return self::key($date);
+        $day = $date instanceof DateTimeInterface
+            ? self::key($date)
+            : DateNotation::reformat($date, 'Y-m-d') ?? throw new InvalidDateException([
+                'The date {date} is not valid in the format {format}.',
+                'date' => $date,
+                'format' => 'Y-m-d',
+            ]);
+
+        if (!self::isSupported($day)) {
+            throw new InvalidDateException([
+                'The date {date} is out of the years 1 to 9999.',
+                'date' => $day,
+            ]);
         }
 
-        return DateNotation::reformat($date, 'Y-m-d') ?? throw new InvalidDateException([
-            'The date {date} is not valid in the format {format}.',
-            'date' => $date,
-            'format' => 'Y-m-d',
-        ]);
+        return $day;
     }
 
     /**
@@ -537,9 +646,14 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private static function dayNumber(DateTimeInterface $date): int
     {
-        return intdiv(
-            (new DateTimeImmutable($date->format('Y-m-d'), new DateTimeZone('UTC')))->getTimestamp(),
-            86400
+        // The day is set with numbers: the text of a day of the year 10000 or of the
+        // year 0 is not read as it is written.
+        $day = (new DateTimeImmutable('2000-01-01', new DateTimeZone('UTC')))->setDate(
+            (int) $date->format('Y'),
+            (int) $date->format('n'),
+            (int) $date->format('j')
         );
+
+        return intdiv($day->getTimestamp(), 86400);
     }
 }

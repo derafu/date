@@ -8,6 +8,13 @@ services:
         class: Derafu\Date\Service\FixedClock
         arguments: ['2026-11-28T23:30:00-03:00']
 
+    # And the application works in a zone of its own: the definition is autowired, so it
+    # keeps the clock of the application.
+    Derafu\Date\Service\DateContext:
+        autowire: true
+        arguments:
+            $zone: !service { class: DateTimeZone, arguments: ['Asia/Tokyo'] }
+
     test.date_services:
         class: Symfony\Component\DependencyInjection\ServiceLocator
         public: true

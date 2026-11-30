@@ -14,6 +14,7 @@ namespace Derafu\Date\Contract;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
@@ -31,16 +32,25 @@ interface DateCalculatorInterface
     /**
      * Gives the age in years that a person born on a date has.
      *
+     * It counts the days of the calendar: a person is a year older on the day of
+     * the birthday, at any time of it. The day of a date is the one that it shows
+     * in its own zone, and today is the day that the clock shows in the zone of the
+     * context.
+     *
      * @param DateTimeInterface|string $birth The date of birth.
      */
     public function age(DateTimeInterface|string $birth): int;
 
     /**
-     * Counts the complete days (of 24 hours) from a date to another one
-     * (negative if the second one is before).
+     * Counts the days of the calendar from the day of a date to the day of another
+     * one (negative if the second one is before), whatever the time of each.
+     *
+     * The day of a date is the one that it shows in its own zone, so a day that
+     * starts at 01:00 because the clocks go forward at midnight, or that has 23
+     * or 25 hours, is a day like the others.
      *
      * @param DateTimeInterface|string $from Start.
-     * @param DateTimeInterface|string|null $to End, or `null` for the current moment.
+     * @param DateTimeInterface|string|null $to End, or `null` for the day of the clock.
      */
     public function daysBetween(
         DateTimeInterface|string $from,
@@ -95,9 +105,10 @@ interface DateCalculatorInterface
     /**
      * Gives a list of years, from the most recent to the oldest.
      *
-     * @param int $total Number of years.
+     * @param int $total Number of years, up to 9999.
      * @param int|null $from The most recent year, or `null` for the current one.
      * @return list<int>
+     * @throws InvalidDateException If the number of years is more than 9999.
      */
     public function years(int $total, ?int $from = null): array;
 

@@ -89,6 +89,87 @@ class MonthTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('provideStepsFromTheLimits')]
+    public function shouldMoveUpToTheLimitsOfTheYears(int $year, int $month, int $steps, ?string $expected): void
+    {
+        $month = Month::of($year, $month);
+
+        if ($expected === null) {
+            $this->expectException(InvalidMonthException::class);
+            $month->next($steps);
+        }
+
+        $this->assertSame($expected, $month->next($steps)->toString());
+        // The same number of steps the other way gives the month that is the opposite.
+        $this->assertSame($expected, $month->previous(-$steps)->toString());
+    }
+
+    /**
+     * 9999-12 is the month 119999 from the year 0 and 0001-01 is the month 12.
+     *
+     * @return array<string, array{int, int, int, string|null}>
+     */
+    public static function provideStepsFromTheLimits(): array
+    {
+        return [
+            'no steps' => [2026, 11, 0, '2026-11'],
+            'a year' => [2026, 11, 12, '2027-11'],
+            'across a year' => [2026, 11, 2, '2027-01'],
+            'back across a year' => [2026, 11, -11, '2025-12'],
+            'to the last month' => [9999, 1, 11, '9999-12'],
+            'to the first month' => [1, 12, -11, '0001-01'],
+            'from the last month to the first one' => [9999, 12, -119987, '0001-01'],
+            'from the first month to the last one' => [1, 1, 119987, '9999-12'],
+            'one month after the last one' => [9999, 12, 1, null],
+            'one month before the first one' => [1, 1, -1, null],
+            'one month more than the years have' => [1, 1, 119988, null],
+            'the highest integer' => [2026, 11, PHP_INT_MAX, null],
+        ];
+    }
+
+    #[Test]
+    public function shouldRefuseTheLowestAndTheHighestNumberOfStepsInBothDirections(): void
+    {
+        $month = Month::of(2026, 11);
+
+        foreach ([PHP_INT_MAX, PHP_INT_MIN] as $steps) {
+            foreach (['next', 'previous'] as $method) {
+                try {
+                    $month->$method($steps);
+                    $this->fail('A number of months that leaves the years must be refused.');
+                } catch (InvalidMonthException $e) {
+                    $this->assertStringStartsWith('Invalid month: ', $e->getMessage());
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function shouldRefuseATextWithALineBreakAtTheEnd(): void
+    {
+        $this->assertSame('2026-11', Month::fromString('2026-11')->toString());
+
+        $this->expectException(InvalidMonthException::class);
+        $this->expectExceptionMessage('Invalid month text: 2026-11');
+
+        Month::fromString("2026-11\n");
+    }
+
+    #[Test]
+    public function shouldWriteAsANumberOnlyAMonthThatHasFourDigitsForTheYear(): void
+    {
+        $this->assertSame(100001, Month::of(1000, 1)->toInt());
+        $this->assertSame(Month::of(1000, 1)->toInt(), Month::fromInt(100001)->toInt());
+
+        $this->expectException(InvalidMonthException::class);
+        $this->expectExceptionMessage(
+            'The month 0999-12 cannot be written as a number AAAAMM: its year has less than four digits.'
+        );
+
+        Month::of(999, 12)->toInt();
+    }
+
+    #[Test]
     public function shouldTryToCreateFromANumber(): void
     {
         $this->assertSame('2024-01', Month::tryFromInt(202401)?->toString());

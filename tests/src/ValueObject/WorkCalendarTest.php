@@ -351,6 +351,109 @@ class WorkCalendarTest extends TestCase
     }
 
     #[Test]
+    public function shouldRefuseAWeekendOfEveryDayOfTheWeek(): void
+    {
+        $this->expectException(InvalidDateException::class);
+        $this->expectExceptionMessage('The weekend cannot be every day of the week.');
+
+        new WorkCalendar([], Weekday::cases());
+    }
+
+    #[Test]
+    public function shouldAcceptAWeekendOfSixDaysAndOfRepeatedDays(): void
+    {
+        $sixDays = array_slice(Weekday::cases(), 0, 6);
+        $repeated = [...$sixDays, ...$sixDays];
+
+        $this->assertCount(6, (new WorkCalendar([], $sixDays))->getWeekend());
+        // Sunday is the only working day.
+        $this->assertSame('2026-11-29', (new WorkCalendar([], $sixDays))->addWorkingDays('2026-11-23', 1)->format('Y-m-d'));
+        $this->assertSame('2026-11-29', (new WorkCalendar([], $repeated))->addWorkingDays('2026-11-23', 1)->format('Y-m-d'));
+        $this->assertSame([], (new WorkCalendar([], []))->getWeekend());
+        // Seven days of the list, and six of them different.
+        $sevenWithARepeated = [...$sixDays, Weekday::MONDAY];
+        $this->assertCount(7, (new WorkCalendar([], $sevenWithARepeated))->getWeekend());
+        $this->assertSame('2026-11-29', (new WorkCalendar([], $sevenWithARepeated))->addWorkingDays('2026-11-23', 1)->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function provideNumbersOfDaysThatAreTooLarge(): array
+    {
+        return [
+            'the highest integer' => [PHP_INT_MAX],
+            'the lowest integer' => [PHP_INT_MIN],
+            'more than the days of the years' => [3_660_001],
+            'less than minus the days of the years' => [-3_660_001],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideNumbersOfDaysThatAreTooLarge')]
+    public function shouldRefuseANumberOfWorkingDaysThatLeavesTheYears(int $days): void
+    {
+        $calendar = new WorkCalendar();
+
+        foreach (['addWorkingDays', 'subtractWorkingDays'] as $method) {
+            try {
+                $calendar->$method('2026-01-01', $days);
+                $this->fail('A number of working days that leaves the years must be refused.');
+            } catch (InvalidDateException $e) {
+                $this->assertSame(sprintf('The number of steps %d leaves the years 1 to 9999.', $days), $e->getMessage());
+            }
+        }
+    }
+
+    #[Test]
+    public function shouldRefuseWorkingDaysThatLeaveTheYearsInsteadOfLookingForeverForThem(): void
+    {
+        $calendar = new WorkCalendar();
+
+        foreach ([
+            ['addWorkingDays', '9999-12-30', 5, '10000-01-01'],
+            ['subtractWorkingDays', '0001-01-02', 5, '0000-12-31'],
+            ['addWorkingDays', '0001-01-08', -10, '0000-12-31'],
+        ] as [$method, $date, $days, $out]) {
+            try {
+                $calendar->$method($date, $days);
+                $this->fail('Working days that leave the years must be refused.');
+            } catch (InvalidDateException $e) {
+                $this->assertSame(sprintf('The date %s is out of the years 1 to 9999.', $out), $e->getMessage());
+            }
+        }
+        // The days up to the last one of the years are fine.
+        $this->assertSame('9999-12-31', $calendar->addWorkingDays('9999-12-30', 1)->format('Y-m-d'));
+    }
+
+    #[Test]
+    public function shouldTellTheLastWorkingDayOfTheLastMonthOfTheYears(): void
+    {
+        // December 31, 9999 is a Friday: there are no days after it.
+        $calendar = new WorkCalendar();
+
+        $this->assertTrue($calendar->isLastWorkingDay('9999-12-31'));
+        $this->assertFalse($calendar->isLastWorkingDay('9999-12-30'));
+    }
+
+    #[Test]
+    public function shouldCountAndNumberTheWorkingDaysUpToTheLastDayOfTheYears(): void
+    {
+        // December 31, 9999 is a Friday, and the month starts on a Wednesday.
+        $calendar = new WorkCalendar();
+        $started = microtime(true);
+
+        $this->assertSame(3, $calendar->countWorkingDays('9999-12-29', '9999-12-31'));
+        $this->assertSame(1, $calendar->countWorkingDays('9999-12-31', '9999-12-31'));
+        $this->assertSame(0, $calendar->countWorkingDays('9999-12-31', '9999-12-30'));
+        $this->assertSame(23, $calendar->getWorkingDayNumber('9999-12-31'));
+        $this->assertSame(22, $calendar->getWorkingDayNumber('9999-12-30'));
+        $this->assertNull($calendar->getWorkingDayNumber('9999-12-26'));
+        // It ends with the last day: the days that follow are not counted one by one.
+        $this->assertLessThan(5, microtime(true) - $started);
+    }
+
+    #[Test]
     public function shouldCountTheWorkingDaysOfARange(): void
     {
         $calendar = new WorkCalendar(['2024-01-17']);

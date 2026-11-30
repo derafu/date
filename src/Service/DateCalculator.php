@@ -18,6 +18,7 @@ use DateTimeZone;
 use Derafu\Date\Contract\DateCalculatorInterface;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Enum\Weekday;
+use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
@@ -53,7 +54,9 @@ final class DateCalculator implements DateCalculatorInterface
      */
     public function age(DateTimeInterface|string $birth): int
     {
-        $diff = $this->parser->ensure($birth)->diff($this->context->now());
+        // The age counts the days of the calendar: a person is a year older on the
+        // day of the birthday, at any time of it.
+        $diff = $this->day($birth)->diff($this->day(null));
 
         return $diff->invert === 1 ? -$diff->y : $diff->y;
     }
@@ -65,9 +68,9 @@ final class DateCalculator implements DateCalculatorInterface
         DateTimeInterface|string $from,
         DateTimeInterface|string|null $to = null
     ): int {
-        $from = $this->parser->ensure($from);
-        $to = $to === null ? $this->context->now() : $this->parser->ensure($to);
-        $diff = $from->diff($to);
+        // The days of the calendar, as the days that the dates show: a day that the
+        // zone starts at 01:00 is a day like the others.
+        $diff = $this->day($from)->diff($this->day($to));
 
         return $diff->invert === 1 ? -(int) $diff->days : (int) $diff->days;
     }
@@ -95,11 +98,13 @@ final class DateCalculator implements DateCalculatorInterface
         bool $excludeWeekend = false
     ): int {
         $current = $this->day($from);
-        $last = $this->day($to)->format('Y-m-d');
+        $last = $this->day($to);
         $wanted = array_flip($days);
 
+        // The days are dates in UTC, so they compare as moments: the text of a day after
+        // the year 9999 compares before the text of the last day of that year.
         $count = 0;
-        while ($current->format('Y-m-d') <= $last) {
+        while ($current <= $last) {
             $isWeekend = Weekday::fromDate($current)->isWeekend();
             if (isset($wanted[$current->format('Y-m-d')]) && !($excludeWeekend && $isWeekend)) {
                 $count++;
@@ -149,6 +154,15 @@ final class DateCalculator implements DateCalculatorInterface
     {
         if ($total < 1) {
             return [];
+        }
+
+        // More years than the years 1 to 9999 have would only fill the memory.
+        if ($total > 9999) {
+            throw new InvalidDateException([
+                'The number of years must be {max} or less, {total} was given.',
+                'max' => 9999,
+                'total' => $total,
+            ]);
         }
 
         $start = $from ?? (int) $this->context->now()->format('Y');
@@ -262,7 +276,14 @@ final class DateCalculator implements DateCalculatorInterface
         // The day must exist in the zone, as for its start.
         $this->startOf($day);
 
-        $next = $this->parser->parse($day->modify('+1 day')->format('Y-m-d'));
+        // The last day of the years 1 to 9999 has no next day to read: it ends at the
+        // end of its last minute.
+        $following = $day->modify('+1 day');
+        if ((int) $following->format('Y') > 9999) {
+            return $this->parser->parseStrict($day->format('Y-m-d') . ' 23:59:59.999999', 'Y-m-d H:i:s.u');
+        }
+
+        $next = $this->parser->parse($following->format('Y-m-d'));
 
         // The microsecond is taken from the instant, in UTC: on the clock of the
         // zone, the time before the first hour of a day without midnight is an

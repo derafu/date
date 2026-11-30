@@ -17,6 +17,7 @@ use DateTimeZone;
 use Derafu\Date\Contract\DateCalculatorInterface;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Enum\Weekday;
+use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\Service\DateCalculator;
 use Derafu\Date\Service\DateContext;
@@ -129,15 +130,188 @@ class DateCalculatorTest extends TestCase
     }
 
     #[Test]
-    public function shouldCountTheDaysBetweenTheMomentsThatTheZoneGives(): void
+    public function shouldCountTheDaysBetweenTheDaysThatTheDatesShow(): void
     {
-        // The text is read in the zone of the calculator: at the start of
-        // November 1 there, 15 hours before the start of November 2 in Tokyo.
+        // Each date shows the day that it has in its own zone: November 2 in Tokyo.
         $tokyo = new DateTimeImmutable('2026-11-02T00:00:00+09:00');
 
-        $this->assertSame(1, $this->calculator('Asia/Tokyo')->daysBetween('2026-11-01', $tokyo));
-        $this->assertSame(0, $this->calculator('UTC')->daysBetween('2026-11-01', $tokyo));
-        $this->assertSame(-1, $this->calculator('Asia/Tokyo')->daysBetween($tokyo, '2026-11-01'));
+        foreach (['Asia/Tokyo', 'UTC', 'America/Santiago'] as $zone) {
+            $this->assertSame(1, $this->calculator($zone)->daysBetween('2026-11-01', $tokyo));
+            $this->assertSame(-1, $this->calculator($zone)->daysBetween($tokyo, '2026-11-01'));
+        }
+    }
+
+    #[Test]
+    public function shouldCountTheDaysOfTheCalendarWhenADayHasNoMidnightOrHasAnHourMoreOrLess(): void
+    {
+        // The day starts at 01:00 in Algiers on May 6, 1977, and in Santiago on
+        // September 6, 2026: it is a day like the others.
+        $this->assertSame(1, $this->calculator('Africa/Algiers')->daysBetween('1977-05-06', '1977-05-07'));
+        $this->assertSame(2, $this->calculator('Africa/Algiers')->daysBetween('1977-05-05', '1977-05-07'));
+        $this->assertSame(2, $this->calculator('America/Santiago')->daysBetween('2026-09-05', '2026-09-07'));
+        $this->assertSame(1, $this->calculator('America/Santiago')->daysBetween('2026-09-06', '2026-09-07'));
+        // A day of 25 hours.
+        $this->assertSame(1, $this->calculator('Europe/Madrid')->daysBetween('2026-10-25', '2026-10-26'));
+    }
+
+    #[Test]
+    public function shouldCountTheDaysThatTheDatesShowWhateverTheirTime(): void
+    {
+        $calculator = $this->calculator('America/Santiago');
+
+        $this->assertSame(1, $calculator->daysBetween('2026-01-01 23:00', '2026-01-02 01:00'));
+        $this->assertSame(0, $calculator->daysBetween('2026-01-01 01:00', '2026-01-01 23:00'));
+        $this->assertSame(-1, $calculator->daysBetween('2026-01-02 01:00', '2026-01-01 23:00'));
+        // The same moment in two zones shows two days.
+        $moment = new DateTimeImmutable('2026-11-28 23:30', new DateTimeZone('America/Santiago'));
+        $this->assertSame(1, $calculator->daysBetween($moment, $moment->setTimezone(new DateTimeZone('UTC'))));
+    }
+
+    #[Test]
+    public function shouldCountTheDaysUntilTheDayOfTheClockInTheZoneOfTheCalculator(): void
+    {
+        // November 28 at 23:30 in Santiago is already November 29 in UTC.
+        $now = '2026-11-28T23:30:00-03:00';
+
+        $this->assertSame(0, $this->calculator('America/Santiago', $now)->daysBetween('2026-11-28'));
+        $this->assertSame(1, $this->calculator('UTC', $now)->daysBetween('2026-11-28'));
+        $this->assertSame(-1, $this->calculator('America/Santiago', $now)->daysBetween('2026-11-29'));
+    }
+
+    #[Test]
+    public function shouldCalculateTheAgeByTheDaysOfTheCalendar(): void
+    {
+        $afternoon = new DateTimeImmutable('2006-01-01T15:00:00', new DateTimeZone('America/Santiago'));
+
+        // A person is a year older on the day of the birthday, at any time of it.
+        $this->assertSame(20, $this->calculator('America/Santiago', '2026-01-01T10:00:00-03:00')->age($afternoon));
+        $this->assertSame(19, $this->calculator('America/Santiago', '2025-12-31T23:59:59-03:00')->age($afternoon));
+        // Born on a day that starts at 01:00, on the first minutes of its birthday.
+        $this->assertSame(50, $this->calculator('Africa/Algiers', '2027-05-06T00:30:00+01:00')->age('1977-05-06'));
+        $this->assertSame(49, $this->calculator('Africa/Algiers', '2027-05-05T23:30:00+01:00')->age('1977-05-06'));
+    }
+
+    #[Test]
+    public function shouldRefuseAListOfMoreYearsThanTheYearsHave(): void
+    {
+        $calculator = $this->calculator();
+
+        $this->assertCount(9999, $calculator->years(9999, 9999));
+        $this->assertSame([9999, 9998], $calculator->years(2, 9999));
+        foreach ([10000, PHP_INT_MAX] as $total) {
+            try {
+                $calculator->years($total);
+                $this->fail('A list of more years than the years have must be refused.');
+            } catch (InvalidDateException $e) {
+                $this->assertSame(
+                    sprintf('The number of years must be 9999 or less, %d was given.', $total),
+                    $e->getMessage()
+                );
+            }
+        }
+    }
+
+    #[Test]
+    public function shouldGiveTheLastInstantOfTheLastDayOfTheYears(): void
+    {
+        $calculator = $this->calculator('America/Santiago');
+
+        $this->assertSame('9999-12-31T23:59:59.999999-03:00', $calculator->endOfDay('9999-12-31')->format('Y-m-d\TH:i:s.uP'));
+        $this->assertSame('9999-12-31T23:59:59.999999-03:00', $calculator->endOfMonth(Month::of(9999, 12))->format('Y-m-d\TH:i:s.uP'));
+        $this->assertSame('9999-12-31T23:59:59.999999-03:00', $calculator->endOfPeriod(Period::year(9999))->format('Y-m-d\TH:i:s.uP'));
+        $this->assertSame('9999-12-30T23:59:59.999999-03:00', $calculator->endOfDay('9999-12-30')->format('Y-m-d\TH:i:s.uP'));
+        $this->assertSame('9999-12-31T00:00:00-03:00', $calculator->startOfDay('9999-12-31')->format('c'));
+        $this->assertSame('0001-01-01', $calculator->startOfDay('0001-01-01')->format('Y-m-d'));
+        $this->assertSame('0001-01-01', $calculator->endOfDay('0001-01-01')->format('Y-m-d'));
+    }
+
+    #[Test]
+    public function shouldGiveTheLastInstantOfADayOfTheLastYearThatEndsWithARepeatedHour(): void
+    {
+        // The clocks go back in Santiago on April 3, 9999 at 24:00, to 23:00: the day ends
+        // with the second 23:59:59.999999, with the winter offset.
+        $calculator = $this->calculator('America/Santiago');
+
+        $this->assertSame('9999-04-03T23:59:59.999999-04:00', $calculator->endOfDay('9999-04-03')->format('Y-m-d\TH:i:s.uP'));
+        $this->assertSame('9999-04-04T00:00:00-04:00', $calculator->startOfDay('9999-04-04')->format('c'));
+    }
+
+    /**
+     * Days that start with an hour that happens twice, and the instant before
+     * their start: the last one of the day before.
+     *
+     * @return array<string, array{string, string, string, string}>
+     */
+    public static function provideStartsWithARepeatedHour(): array
+    {
+        return [
+            'Tunis' => ['Africa/Tunis', '1977-09-24', '1977-09-24T00:00:00+02:00', '1977-09-23T23:59:59.999999+02:00'],
+            'Casey' => ['Antarctica/Casey', '2019-03-17', '2019-03-17T00:00:00+11:00', '2019-03-16T23:59:59.999999+11:00'],
+            'Amman' => ['Asia/Amman', '2015-10-30', '2015-10-30T00:00:00+03:00', '2015-10-29T23:59:59.999999+03:00'],
+            'Vostok' => ['Antarctica/Vostok', '2023-12-18', '2023-12-18T00:00:00+07:00', '2023-12-17T23:59:59.999999+07:00'],
+            'Havana' => ['America/Havana', '2026-11-01', '2026-11-01T00:00:00-04:00', '2026-10-31T23:59:59.999999-04:00'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideStartsWithARepeatedHour')]
+    public function shouldStartADayThatBeginsWithARepeatedHourAtItsFirstInstant(string $zone, string $day, string $start, string $previousEnd): void
+    {
+        $calculator = $this->calculator($zone);
+        $previous = (new DateTimeImmutable($day, new DateTimeZone('UTC')))->modify('-1 day')->format('Y-m-d');
+
+        $this->assertSame($start, $calculator->startOfDay($day)->format('c'));
+        $this->assertSame($previousEnd, $calculator->endOfDay($previous)->format('Y-m-d\TH:i:s.uP'));
+    }
+
+    #[Test]
+    public function shouldGiveTheFirstAndTheLastInstantOfTheDaysAroundEveryChangeOfTimeOfEveryZone(): void
+    {
+        $utc = new DateTimeZone('UTC');
+        $from = strtotime('1970-01-02');
+        $to = strtotime('2040-01-01');
+        $checked = 0;
+        $wrong = [];
+
+        foreach (DateTimeZone::listIdentifiers() as $id) {
+            $zone = new DateTimeZone($id);
+            $calculator = $this->calculator($id);
+            $transitions = $zone->getTransitions($from, $to);
+            $days = [];
+            foreach (array_slice($transitions, 1) as $transition) {
+                $moment = (new DateTimeImmutable('@' . $transition['ts']))->setTimezone($zone);
+                foreach ([-1, 0, 1] as $shift) {
+                    $days[$moment->modify($shift . ' day')->format('Y-m-d')] = true;
+                }
+            }
+            $step = max(1, intdiv(count($days), 120));
+            foreach (array_slice(array_keys($days), 0, null, true) as $index => $day) {
+                if ($index % $step !== 0) {
+                    continue;
+                }
+                try {
+                    $first = $calculator->startOfDay($day);
+                } catch (SkippedDateException) {
+                    continue;
+                }
+                $last = $calculator->endOfDay($day);
+                $before = $first->setTimezone($utc)->modify('-1 microsecond')->setTimezone($zone);
+                $after = $last->setTimezone($utc)->modify('+1 microsecond')->setTimezone($zone);
+                $checked++;
+                if (
+                    $first->format('Y-m-d') !== $day
+                    || $last->format('Y-m-d') !== $day
+                    || $before->format('Y-m-d') >= $day
+                    || $after->format('Y-m-d') <= $day
+                    || $first > $last
+                ) {
+                    $wrong[] = $id . ' ' . $day;
+                }
+            }
+        }
+
+        $this->assertGreaterThan(10000, $checked);
+        $this->assertSame([], $wrong);
     }
 
     #[Test]
@@ -231,6 +405,21 @@ class DateCalculatorTest extends TestCase
             'Pacific/Apia',
             static fn (): int => $calculator->countMatchingDays('2011-12-29', '2011-12-31', $days)
         ));
+    }
+
+    #[Test]
+    public function shouldCountTheMatchingDaysUpToTheLastDayOfTheYears(): void
+    {
+        // The text of the day after the last one compares before the text of the last one.
+        $calculator = $this->calculator();
+        $started = microtime(true);
+
+        $this->assertSame(1, $calculator->countMatchingDays('9999-12-30', '9999-12-31', ['9999-12-31']));
+        $this->assertSame(1, $calculator->countMatchingDays('9999-12-31', '9999-12-31', ['9999-12-31']));
+        $this->assertSame(0, $calculator->countMatchingDays('9999-12-31', '9999-12-31', ['9999-12-30']));
+        $this->assertSame(2, $calculator->countMatchingDays('9999-12-25', '9999-12-31', ['9999-12-26', '9999-12-31', '9999-12-24']));
+        // It ends with the last day: the days that follow are not counted one by one.
+        $this->assertLessThan(5, microtime(true) - $started);
     }
 
     #[Test]

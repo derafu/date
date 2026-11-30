@@ -124,10 +124,13 @@ final class ServicesTest extends TestCase
         self::assertInstanceOf(DateParserInterface::class, $parser);
         self::assertInstanceOf(DateCalculatorInterface::class, $calculator);
 
-        self::assertSame('2026-11-28T23:30:00-03:00', $context->now()->format('c'));
-        self::assertSame('2026-11-29T00:00:00-03:00', $parser->parse('tomorrow')->format('c'));
+        // The clock of the application, in the zone that the application gives to the context.
+        self::assertSame('Asia/Tokyo', $context->getZone()->getName());
+        self::assertSame('2026-11-29T11:30:00+09:00', $context->now()->format('c'));
+        self::assertSame('2026-11-30T00:00:00+09:00', $parser->parse('tomorrow')->format('c'));
         self::assertSame('2026-11', (string) $calculator->currentMonth());
-        self::assertSame(20, $calculator->age('2006-11-28'));
+        self::assertSame(20, $calculator->age('2006-11-29'));
+        self::assertSame(19, $calculator->age('2006-11-30'));
     }
 
     public function testTheFormatterGivesMessagesThatTheConfiguredTranslatorTranslates(): void

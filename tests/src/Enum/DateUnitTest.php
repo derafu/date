@@ -159,6 +159,83 @@ class DateUnitTest extends TestCase
     }
 
     #[Test]
+    public function shouldMoveUpToTheLimitsOfTheYearsAndNotBeyond(): void
+    {
+        $utc = new DateTimeZone('UTC');
+
+        $this->assertSame('9999-12-31', DateUnit::DAY->add(new DateTimeImmutable('9999-12-30', $utc))->format('Y-m-d'));
+        $this->assertSame('0001-01-01', DateUnit::DAY->subtract(new DateTimeImmutable('0001-01-02', $utc))->format('Y-m-d'));
+        $this->assertSame('0001-06-15', DateUnit::YEAR->subtract(new DateTimeImmutable('0002-06-15', $utc))->format('Y-m-d'));
+        $this->assertSame('9999-12-30', DateUnit::MONTH->add(new DateTimeImmutable('9999-11-30', $utc))->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<string, array{DateUnit, string, int, string}>
+     */
+    public static function provideMovesOutOfTheYears(): array
+    {
+        return [
+            'a day after the last day' => [DateUnit::DAY, '9999-12-31', 1, '10000-01-01'],
+            'a day before the first day' => [DateUnit::DAY, '0001-01-01', -1, '0000-12-31'],
+            'a week after the last day' => [DateUnit::WEEK, '9999-12-31', 1, '10000-01-07'],
+            'a month after the last month' => [DateUnit::MONTH, '9999-12-15', 1, '10000-01-15'],
+            'a quarter before the first one' => [DateUnit::QUARTER, '0001-02-10', -1, '0000-11-10'],
+            'two thousand years after the year 9000' => [DateUnit::YEAR, '9000-01-01', 2000, '11000-01-01'],
+            'as many years as the limit allows' => [DateUnit::YEAR, '2026-01-01', 10000, '12026-01-01'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideMovesOutOfTheYears')]
+    public function shouldRefuseAMoveThatLeavesTheYears1To9999(DateUnit $unit, string $date, int $steps, string $result): void
+    {
+        $this->expectException(InvalidDateException::class);
+        $this->expectExceptionMessage(sprintf('The date %s is out of the years 1 to 9999.', $result));
+
+        $unit->add(new DateTimeImmutable($date, new DateTimeZone('UTC')), $steps);
+    }
+
+    /**
+     * @return array<string, array{DateUnit, int}>
+     */
+    public static function provideNumbersOfStepsThatAreTooLarge(): array
+    {
+        return [
+            'days, the highest integer' => [DateUnit::DAY, PHP_INT_MAX],
+            'days, more than the days of the years' => [DateUnit::DAY, 3_660_001],
+            'weeks, more than the weeks of the years' => [DateUnit::WEEK, 522_858],
+            'months, the lowest integer' => [DateUnit::MONTH, PHP_INT_MIN],
+            'months, more than the months of the years' => [DateUnit::MONTH, 120_001],
+            'quarters, more than the quarters of the years' => [DateUnit::QUARTER, 40_001],
+            'semesters, more than the semesters of the years' => [DateUnit::SEMESTER, 20_001],
+            'years, more than the years' => [DateUnit::YEAR, 10_001],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideNumbersOfStepsThatAreTooLarge')]
+    public function shouldRefuseANumberOfStepsThatLeavesTheYearsWhateverTheDateIs(DateUnit $unit, int $steps): void
+    {
+        $date = new DateTimeImmutable('2026-01-01', new DateTimeZone('UTC'));
+        // The lowest integer has no opposite.
+        $numbers = $steps === PHP_INT_MIN ? [$steps] : [$steps, -$steps];
+
+        foreach ($numbers as $number) {
+            foreach (['add', 'subtract'] as $method) {
+                try {
+                    $unit->$method($date, $number);
+                    $this->fail('A number of steps that leaves the years must be refused.');
+                } catch (InvalidDateException $e) {
+                    $this->assertSame(
+                        sprintf('The number of steps %d leaves the years 1 to 9999.', $number),
+                        $e->getMessage()
+                    );
+                }
+            }
+        }
+    }
+
+    #[Test]
     public function shouldGiveTheMonthsOfTheUnit(): void
     {
         $this->assertNull(DateUnit::DAY->getMonths());
