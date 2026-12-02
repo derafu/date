@@ -157,9 +157,9 @@ enum DateUnit: string
      */
     private static function addMonths(DateTimeImmutable $date, int $months): DateTimeImmutable
     {
-        $total = (int) $date->format('Y') * 12 + (int) $date->format('n') - 1 + $months;
-        $year = (int) floor($total / 12);
-        $month = $total - $year * 12 + 1;
+        // A month out of 1 to 12 moves the year: setDate() counts it from the year.
+        $year = (int) $date->format('Y');
+        $month = (int) $date->format('n') + $months;
 
         $daysInMonth = (int) $date->setDate($year, $month, 1)->format('t');
         $day = min((int) $date->format('j'), $daysInMonth);

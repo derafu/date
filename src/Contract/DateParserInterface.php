@@ -15,7 +15,6 @@ namespace Derafu\Date\Contract;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Derafu\Date\Exception\InvalidDateException;
-use Derafu\Date\Exception\SkippedDateException;
 
 /**
  * Reads dates from texts, in a time zone.
@@ -30,7 +29,8 @@ interface DateParserInterface
      *
      * It is as lenient as `DateTimeImmutable` is: a day that the month does not
      * have is moved to the following month (`2025-02-31` is March 3) and a time
-     * that the zone skips is moved forward. Use `parseStrict()` to refuse them.
+     * that the zone skips is moved forward. The notations (`Iso8601Notation`,
+     * `FormatNotation` and the others) refuse them.
      *
      * It accepts the texts that do not say the whole day (`tomorrow`,
      * `next monday`, `+1 week`, `June 5`, `10:00`) and reads them against the
@@ -43,60 +43,11 @@ interface DateParserInterface
     public function parse(string $date): DateTimeImmutable;
 
     /**
-     * Reads a date written in a format, at the start of the day when the
-     * format has no time.
-     *
-     * The date must exist, have every field of the format, and exist in the
-     * zone: a time that the zone skips when the clocks go forward is refused. As
-     * PHP reads them, the fields can have fewer digits than the format writes:
-     * `2025-1-5` is read as `2025-01-05`, and a year written `24` is the year
-     * 24. A time that happens twice when the clocks go back is read as its
-     * first occurrence.
-     *
-     * The start of a day is its first instant: when the zone has no midnight on
-     * that day, it is the first hour that the day has.
-     *
-     * @param string $date The date.
-     * @param string $format Format of the date, as `DateTimeImmutable::createFromFormat()`
-     * reads it.
-     * @throws SkippedDateException If the date exists and has the fields of the
-     * format, but the zone skips it.
-     * @throws InvalidDateException If the date does not exist or it does not
-     * have the fields of the format.
-     */
-    public function parseStrict(string $date, string $format = 'Y-m-d'): DateTimeImmutable;
-
-    /**
-     * Reads an absolute date in ISO 8601, the texts that
-     * `DateNotation::isIso8601()` accepts, at the start of the day when it has
-     * no time.
-     *
-     * It is strict in what `parse()` is lenient: the text must be an absolute
-     * date (a relative text, another format or a day that the month does not
-     * have is refused) and the zone must have it: a time that the zone skips when
-     * the clocks go forward is refused, instead of being moved to the hour after
-     * it. A time that happens twice is read as its first occurrence. A text
-     * without a zone is read in the zone of the parser, and one with `Z` or an
-     * offset keeps it.
-     *
-     * @throws SkippedDateException If the zone skips the date.
-     * @throws InvalidDateException If the text is not an absolute date in ISO
-     * 8601.
-     */
-    public function parseIso8601(string $date): DateTimeImmutable;
-
-    /**
      * Gives a date from a date or a text. A date keeps its own zone.
      *
      * @throws InvalidDateException If the text is not a date.
      */
     public function ensure(DateTimeInterface|string $date): DateTimeImmutable;
-
-    /**
-     * Tells if a text is a date that exists in the zone and that has the fields
-     * of a format, with the digits that `parseStrict()` accepts.
-     */
-    public function isValid(string $date, string $format = 'Y-m-d'): bool;
 
     /**
      * Gives the date of the serial number that a spreadsheet gives to it, at

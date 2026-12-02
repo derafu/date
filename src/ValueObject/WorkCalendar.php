@@ -20,6 +20,7 @@ use Derafu\Date\Enum\Weekday;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
+use Derafu\Date\Service\Notation\FormatNotation;
 
 /**
  * Calendar of working days: the days of the week that are not weekend and the
@@ -64,6 +65,11 @@ final readonly class WorkCalendar
     private DateParserInterface $parser;
 
     /**
+     * Reads the days that the calendar gives as dates.
+     */
+    private FormatNotation $day;
+
+    /**
      * @param iterable<DateTimeInterface|string> $holidays The holidays. A text
      * must be a date written as `Y-m-d`.
      * @param list<Weekday> $weekend Days of the week that are not working days.
@@ -83,12 +89,13 @@ final readonly class WorkCalendar
 
         $this->context = $context ?? new DateContext();
         $this->parser = new DateParser($this->context);
+        $this->day = new FormatNotation('Y-m-d');
 
         $set = [];
         foreach ($holidays as $holiday) {
             $date = $holiday instanceof DateTimeInterface
                 ? $holiday
-                : $this->parser->parseStrict($holiday)
+                : $this->day->parse($holiday, $this->context)
             ;
             $set[$date->format('Y-m-d')] = true;
         }
@@ -223,7 +230,7 @@ final readonly class WorkCalendar
         $current = new DateTimeImmutable($month->toString() . '-01', new DateTimeZone('UTC'));
         while ($month->contains($current)) {
             if ($this->isWorking($current) && ++$count === $number) {
-                return $this->parser->parseStrict($current->format('Y-m-d'));
+                return $this->day->parse($current->format('Y-m-d'), $this->context);
             }
             $current = $current->modify('+1 day');
         }

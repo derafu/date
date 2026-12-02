@@ -20,6 +20,7 @@ use Derafu\Date\Service\DateFormatter;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
+use Derafu\Date\Support\WallTime;
 use Derafu\Date\Translation\DateTranslationResourceProvider;
 use Derafu\Date\ValueObject\Month;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -39,6 +40,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[UsesClass(Month::class)]
 #[UsesClass(FixedClock::class)]
 #[UsesClass(SystemClock::class)]
+#[UsesClass(WallTime::class)]
 class DateFormatterTest extends TestCase
 {
     private DateFormatter $formatter;
@@ -271,5 +273,28 @@ class DateFormatterTest extends TestCase
         $this->assertSame('date', $message->getDomain());
         $this->assertSame('{month} {year}', $message->getMessage());
         $this->assertIsString(json_encode($message));
+    }
+
+    #[Test]
+    public function shouldGiveOnlyTheTwoLargestUnitsWhenNotAskedForTheFullTime(): void
+    {
+        // 1 year, 5 days, 1 hour and 30 minutes: without the second argument, two units.
+        $date = '2023-01-10 10:30:00';
+
+        $this->assertSame('hace 1 año, 5 días', $this->inSpanish($this->formatter->formatElapsed($date)));
+        $this->assertSame('1 year, 5 days ago', (string) $this->formatter->formatElapsed($date));
+        $this->assertSame(
+            'hace 1 año, 5 días, 1 hora, 30 minutos',
+            $this->inSpanish($this->formatter->formatElapsed($date, true))
+        );
+    }
+
+    #[Test]
+    public function shouldCountSixDaysAsDaysAndSevenAsAWeek(): void
+    {
+        // The current moment is 2024-01-15 12:00:00.
+        $this->assertSame('hace 6 días', $this->inSpanish($this->formatter->formatElapsed('2024-01-09 12:00:00')));
+        $this->assertSame('hace 1 semana', $this->inSpanish($this->formatter->formatElapsed('2024-01-08 12:00:00')));
+        $this->assertSame('hace 1 semana, 1 día', $this->inSpanish($this->formatter->formatElapsed('2024-01-07 12:00:00')));
     }
 }

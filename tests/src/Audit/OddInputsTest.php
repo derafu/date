@@ -16,6 +16,8 @@ use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use Derafu\Date\Contract\NotationFormatterInterface;
+use Derafu\Date\Contract\NotationParserInterface;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Enum\Weekday;
 use Derafu\Date\Exception\DateException;
@@ -24,7 +26,14 @@ use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateFormatter;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
-use Derafu\Date\Support\DateNotation;
+use Derafu\Date\Service\Notation\FormatNotation;
+use Derafu\Date\Service\Notation\HtmlDateNotation;
+use Derafu\Date\Service\Notation\HtmlDateTimeLocalNotation;
+use Derafu\Date\Service\Notation\HtmlMonthNotation;
+use Derafu\Date\Service\Notation\HtmlTimeNotation;
+use Derafu\Date\Service\Notation\HtmlWeekNotation;
+use Derafu\Date\Service\Notation\Iso8601Notation;
+use Derafu\Date\Service\Notation\SqlNotation;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\Date\ValueObject\WorkCalendar;
@@ -63,6 +72,18 @@ final class OddInputsTest extends TestCase
             '0x10', '2026-11-28 25:00', 'next year', "\xff\xfe",
         ];
         $formats = ['', '!', '|', 'Y-m-d', 'Y-m-d H:i', 'X', '\\', 'Y-m-d\\', str_repeat('Y', 300), 'U', 'e', 'Y-m-d e'];
+        $notations = [
+            'Iso8601Notation' => new Iso8601Notation(),
+            'SqlNotation' => new SqlNotation(),
+            'HtmlDateNotation' => new HtmlDateNotation(),
+            'HtmlDateTimeLocalNotation' => new HtmlDateTimeLocalNotation(),
+            'HtmlMonthNotation' => new HtmlMonthNotation(),
+            'HtmlWeekNotation' => new HtmlWeekNotation(),
+            'HtmlTimeNotation' => new HtmlTimeNotation(),
+        ];
+        foreach ($formats as $format) {
+            $notations["FormatNotation $format"] = new FormatNotation($format);
+        }
         $integers = [
             0, 1, -1, 59, 60, 61, 9999, 10000, 202613, 200000, 999999, 1000000, 99999999, 10 ** 12,
             PHP_INT_MAX, PHP_INT_MIN,
@@ -85,12 +106,13 @@ final class OddInputsTest extends TestCase
         foreach ($texts as $index => $text) {
             $key = "text#$index";
             yield "$key parse" => static fn () => $parser->parse($text);
-            yield "$key parseIso8601" => static fn () => $parser->parseIso8601($text);
             yield "$key ensure" => static fn () => $parser->ensure($text);
-            yield "$key isValid" => static fn () => $parser->isValid($text);
-            foreach ($formats as $format) {
-                yield "$key parseStrict $format" => static fn () => $parser->parseStrict($text, $format);
-                yield "$key isValid $format" => static fn () => $parser->isValid($text, $format);
+            foreach ($notations as $name => $notation) {
+                yield "$key $name isValid" => static fn () => $notation->isValid($text);
+                yield "$key $name isValid in a zone" => static fn () => $notation->isValid($text, $context);
+                if ($notation instanceof NotationParserInterface) {
+                    yield "$key $name parse" => static fn () => $notation->parse($text, $context);
+                }
             }
             yield "$key age" => static fn () => $calculator->age($text);
             yield "$key startOfDay" => static fn () => $calculator->startOfDay($text);
@@ -113,11 +135,6 @@ final class OddInputsTest extends TestCase
             yield "$key Period::between" => static fn () => Period::between($text, '9999-12-31');
             yield "$key Period::starting" => static fn () => Period::starting($text, DateUnit::MONTH);
             yield "$key Month::fromString" => static fn () => Month::fromString($text);
-            yield "$key DateNotation::isIso8601" => static fn () => DateNotation::isIso8601($text);
-            yield "$key DateNotation::isIso8601Week" => static fn () => DateNotation::isIso8601Week($text);
-            yield "$key DateNotation::isIso8601Time" => static fn () => DateNotation::isIso8601Time($text);
-            yield "$key DateNotation::isIso8601LocalDateTime" => static fn () => DateNotation::isIso8601LocalDateTime($text);
-            yield "$key DateNotation::reformat" => static fn () => DateNotation::reformat($text);
             yield "$key FixedClock" => static fn () => new FixedClock($text);
             yield "$key DateUnit::fromCode" => static fn () => DateUnit::fromCode($text);
         }
@@ -151,7 +168,7 @@ final class OddInputsTest extends TestCase
             yield "$key addWorkingDays" => static fn () => $everyDay->addWorkingDays('2026-01-01', $days);
             yield "$key subtractWorkingDays" => static fn () => $everyDay->subtractWorkingDays('2026-01-01', $days);
             yield "$key getNthWorkingDay" => static fn () => $calendar->getNthWorkingDay(Month::of(2026, 11), $number);
-            yield "$key DateNotation::isValidPeriod" => static fn () => DateNotation::isValidPeriod($number);
+            yield "$key Period::isValidNumber" => static fn () => Period::isValidNumber($number);
             foreach (DateUnit::cases() as $unit) {
                 yield "$key {$unit->name} add" => static fn () => $unit->add(new DateTimeImmutable('2026-11-28'), $number);
                 yield "$key {$unit->name} subtract" => static fn () => $unit->subtract(new DateTimeImmutable('2026-11-28'), $number);
@@ -174,6 +191,11 @@ final class OddInputsTest extends TestCase
             yield "$key Period::between" => static fn () => Period::between($date, $date);
             yield "$key Month::fromDate" => static fn () => Month::fromDate($date);
             yield "$key Weekday::fromDate" => static fn () => Weekday::fromDate($date);
+            foreach ($notations as $name => $notation) {
+                if ($notation instanceof NotationFormatterInterface) {
+                    yield "$key $name format" => static fn () => $notation->format($date);
+                }
+            }
             foreach (DateUnit::cases() as $unit) {
                 yield "$key {$unit->name} add" => static fn () => $unit->add($date);
                 yield "$key {$unit->name} subtract" => static fn () => $unit->subtract($date);

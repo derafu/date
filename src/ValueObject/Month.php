@@ -65,14 +65,14 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public static function fromString(string $month): self
     {
-        if (preg_match('/^(\d{4})-(\d{2})$/D', $month, $matches) !== 1) {
+        if (preg_match('/^(?<year>\d{4})-(?<month>\d{2})$/D', $month, $matches) !== 1) {
             throw new InvalidMonthException([
                 'Invalid month text: {month}.',
                 'month' => $month,
             ]);
         }
 
-        return self::of((int) $matches[1], (int) $matches[2]);
+        return self::of((int) $matches['year'], (int) $matches['month']);
     }
 
     /**
@@ -82,17 +82,10 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public static function fromInt(int $period): self
     {
-        $text = (string) $period;
-        if (strlen($text) !== 6) {
-            throw new InvalidMonthException([
-                'Invalid month period: {period}.',
-                'period' => $period,
-            ]);
-        }
-
-        $year = (int) substr($text, 0, 4);
-        $month = (int) substr($text, 4, 2);
-        if ($year < 1 || $month < 1 || $month > 12) {
+        // Six digits: the year has four, and the first one is not zero.
+        $year = intdiv($period, 100);
+        $month = $period % 100;
+        if ($year < 1000 || $year > 9999 || $month < 1 || $month > 12) {
             throw new InvalidMonthException([
                 'Invalid month period: {period}.',
                 'period' => $period,

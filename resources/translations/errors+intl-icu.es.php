@@ -25,10 +25,20 @@ return [
         'El número de pasos {steps} sale de los años 1 a 9999.',
     'The date {date} does not say the whole day and it says a time zone, so it cannot be read against the clock.' =>
         'La fecha {date} no indica el día completo e indica una zona horaria, por lo que no se puede leer contra el reloj.',
-    'The date {date} is not an absolute date in ISO 8601.' =>
-        'La fecha {date} no es una fecha absoluta en ISO 8601.',
+    'The date {date} is not written in any of the notations.' =>
+        'La fecha {date} no está escrita en ninguna de las notaciones.',
+    'A chain of notations needs at least one notation.' =>
+        'Una cadena de notaciones necesita al menos una notación.',
+    'The date {date} is not written in the notation {notation}.' =>
+        'La fecha {date} no está escrita en la notación {notation}.',
     'The date {date} is not valid in the format {format}.' =>
         'La fecha {date} no es válida en el formato {format}.',
+    'The year of the date {date} cannot be written in the notation {notation}.' =>
+        'El año de la fecha {date} no se puede escribir en la notación {notation}.',
+    'The offset of the date {date} has seconds, and the notation {notation} cannot write them.' =>
+        'El desfase de la fecha {date} tiene segundos y la notación {notation} no los puede escribir.',
+    'The date {date} has a smaller part of the second than the notation {notation} writes.' =>
+        'La fecha {date} tiene una parte del segundo menor que la que escribe la notación {notation}.',
     'The date {date} does not exist in the time zone {zone}.' =>
         'La fecha {date} no existe en la zona horaria {zone}.',
     'Invalid time unit: {unit}.' =>

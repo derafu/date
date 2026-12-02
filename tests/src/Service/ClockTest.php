@@ -19,6 +19,7 @@ use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
+use Derafu\Date\Support\WallTime;
 use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -29,6 +30,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(FixedClock::class)]
 #[UsesClass(DateParser::class)]
 #[UsesClass(DateContext::class)]
+#[UsesClass(WallTime::class)]
 class ClockTest extends TestCase
 {
     #[Test]

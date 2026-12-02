@@ -21,6 +21,11 @@ use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateFormatter;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
+use Derafu\Date\Service\Notation\FormatNotation;
+use Derafu\Date\Service\Notation\HtmlDateNotation;
+use Derafu\Date\Service\Notation\HtmlDateTimeLocalNotation;
+use Derafu\Date\Service\Notation\Iso8601Notation;
+use Derafu\Date\Service\Notation\SqlNotation;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\Date\ValueObject\WorkCalendar;
@@ -88,13 +93,18 @@ final class DefaultZoneIndependenceTest extends TestCase
             '2026-11-28', '2026-09-06', '2026-09-06 00:30', '2026-09-06T00:30', '2026-11-28T10:30:00+09:00',
             '2026-11-28T10:30:00Z', 'tomorrow', 'today', 'next monday', 'June 5', '+1 week', '10:00', '2011-12-30',
             '2020-09-20', '2014-08-01', '2009-06-01', '2026-02-30', '2026-04-04 23:30', 'last day of february',
+            // The edges of the years that are supported and the middle of the last century.
+            '1900-01-01', '1900-01-02T00:30', '1918-01-02 00:30', '1947-03-31', '1965-03-14T10:30:00', '2000-02-29',
+            '2100-06-15T23:59:59', '2100-12-31', '2100-12-31 23:59:59',
         ];
         $objects = [
             'tokyo' => new DateTimeImmutable('2026-11-30T01:00:00+09:00'),
             'santiago' => new DateTimeImmutable('2026-09-05 23:30', new DateTimeZone('America/Santiago')),
             'samoa' => new DateTimeImmutable('2011-12-31 10:00', new DateTimeZone('Pacific/Apia')),
+            'old' => new DateTimeImmutable('1900-01-02 00:30', new DateTimeZone('Asia/Tehran')),
+            'far' => new DateTimeImmutable('2100-12-31 23:30', new DateTimeZone('America/Santiago')),
         ];
-        $months = [Month::of(2026, 9), Month::of(2026, 11), Month::of(2014, 8), Month::of(2011, 12), Month::of(1994, 12)];
+        $months = [Month::of(2026, 9), Month::of(2026, 11), Month::of(2014, 8), Month::of(2011, 12), Month::of(1994, 12), Month::of(1900, 1), Month::of(2100, 12)];
 
         foreach ($zones as $zone) {
             foreach ($nows as $now) {
@@ -102,6 +112,15 @@ final class DefaultZoneIndependenceTest extends TestCase
                 $parser = new DateParser($context);
                 $calculator = new DateCalculator($context);
                 $formatter = new DateFormatter($context);
+                $notations = [
+                    'Iso8601Notation' => new Iso8601Notation(),
+                    'SqlNotation' => new SqlNotation(),
+                    'HtmlDateNotation' => new HtmlDateNotation(),
+                    'HtmlDateTimeLocalNotation' => new HtmlDateTimeLocalNotation(),
+                    'FormatNotation Y-m-d' => new FormatNotation('Y-m-d'),
+                    'FormatNotation Y-m-d H:i' => new FormatNotation('Y-m-d H:i'),
+                    'FormatNotation Y-m-d\TH:i' => new FormatNotation('Y-m-d\TH:i'),
+                ];
                 $calendar = new WorkCalendar(['2026-01-01', '2026-09-18'], context: $context);
                 $everyDay = new WorkCalendar([], [], $context);
                 $key = "$zone|$now|";
@@ -117,11 +136,10 @@ final class DefaultZoneIndependenceTest extends TestCase
                     $key = "$zone|$now|$text|";
                     $answers[$key . 'parse'] = $this->describe(static fn () => $parser->parse($text));
                     $answers[$key . 'ensure'] = $this->describe(static fn () => $parser->ensure($text));
-                    $answers[$key . 'parseIso8601'] = $this->describe(static fn () => $parser->parseIso8601($text));
-                    $answers[$key . 'isValid'] = $this->describe(static fn () => $parser->isValid($text));
-                    foreach (['Y-m-d', 'Y-m-d H:i', 'Y-m-d\TH:i'] as $format) {
-                        $answers[$key . "parseStrict $format"] = $this->describe(static fn () => $parser->parseStrict($text, $format));
-                        $answers[$key . "isValid $format"] = $this->describe(static fn () => $parser->isValid($text, $format));
+                    foreach ($notations as $name => $notation) {
+                        $answers[$key . "$name isValid"] = $this->describe(static fn () => $notation->isValid($text));
+                        $answers[$key . "$name isValid in the zone"] = $this->describe(static fn () => $notation->isValid($text, $context));
+                        $answers[$key . "$name parse"] = $this->describe(static fn () => $notation->parse($text, $context));
                     }
                     $answers[$key . 'age'] = $this->describe(static fn () => $calculator->age($text));
                     $answers[$key . 'startOfDay'] = $this->describe(static fn () => $calculator->startOfDay($text));

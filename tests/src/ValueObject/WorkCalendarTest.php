@@ -18,7 +18,11 @@ use Derafu\Date\Enum\Weekday;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
+use Derafu\Date\Service\Notation\AbstractMomentNotation;
+use Derafu\Date\Service\Notation\AbstractNotation;
+use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Service\SystemClock;
+use Derafu\Date\Support\WallTime;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\WorkCalendar;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -33,6 +37,10 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(DateParser::class)]
 #[UsesClass(DateContext::class)]
 #[UsesClass(SystemClock::class)]
+#[UsesClass(FormatNotation::class)]
+#[UsesClass(AbstractNotation::class)]
+#[UsesClass(AbstractMomentNotation::class)]
+#[UsesClass(WallTime::class)]
 #[UsesClass(Weekday::class)]
 class WorkCalendarTest extends TestCase
 {
@@ -462,5 +470,42 @@ class WorkCalendarTest extends TestCase
         $this->assertSame(1, $calendar->countWorkingDays('2024-01-15', '2024-01-15'));
         $this->assertSame(0, $calendar->countWorkingDays('2024-01-20', '2024-01-21'));
         $this->assertSame(0, $calendar->countWorkingDays('2024-01-22', '2024-01-15'));
+    }
+
+    #[Test]
+    public function shouldNotTellADayThatIsNotWorkingAsTheLastWorkingDay(): void
+    {
+        $calendar = new WorkCalendar();
+
+        // May 31, 2026 is a Sunday, and the next working day is in June.
+        $this->assertFalse($calendar->isLastWorkingDay('2026-05-31'));
+        $this->assertFalse($calendar->isLastWorkingDay('2026-05-30'));
+        $this->assertTrue($calendar->isLastWorkingDay('2026-05-29'));
+        // A holiday on a Friday that ends the month.
+        $this->assertFalse((new WorkCalendar(['2026-05-29']))->isLastWorkingDay('2026-05-29'));
+        $this->assertTrue((new WorkCalendar(['2026-05-29']))->isLastWorkingDay('2026-05-28'));
+    }
+
+    #[Test]
+    public function shouldRefuseOneDayMoreThanTheLimitAndTellItAsSuch(): void
+    {
+        $calendar = new WorkCalendar([], []);
+
+        foreach ([3_660_001, -3_660_001] as $days) {
+            try {
+                $calendar->addWorkingDays('2026-01-01', $days);
+                $this->fail('A number of days above the limit must be refused.');
+            } catch (InvalidDateException $e) {
+                $this->assertSame(sprintf('The number of steps %d leaves the years 1 to 9999.', $days), $e->getMessage());
+            }
+        }
+        foreach ([3_660_000, -3_660_000] as $days) {
+            try {
+                $calendar->addWorkingDays('2026-01-01', $days);
+                $this->fail('A move of the limit leaves the years.');
+            } catch (InvalidDateException $e) {
+                $this->assertStringContainsString('is out of the years 1 to 9999', $e->getMessage());
+            }
+        }
     }
 }

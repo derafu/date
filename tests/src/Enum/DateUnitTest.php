@@ -254,4 +254,49 @@ class DateUnitTest extends TestCase
 
         DateUnit::fromCode('X');
     }
+
+    /**
+     * @return array<string, array{DateUnit, int}>
+     */
+    public static function provideLimitsOfSteps(): array
+    {
+        return [
+            'days' => [DateUnit::DAY, 3_660_000],
+            'weeks' => [DateUnit::WEEK, 522_857],
+            'months' => [DateUnit::MONTH, 120_000],
+            'quarters' => [DateUnit::QUARTER, 40_000],
+            'semesters' => [DateUnit::SEMESTER, 20_000],
+            'years' => [DateUnit::YEAR, 10_000],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideLimitsOfSteps')]
+    public function shouldRefuseOneStepMoreThanTheLimitAndTellItAsSuch(DateUnit $unit, int $limit): void
+    {
+        $date = new DateTimeImmutable('2026-11-28');
+
+        foreach ([$limit + 1, -$limit - 1] as $steps) {
+            foreach (['add', 'subtract'] as $method) {
+                try {
+                    $unit->$method($date, $steps);
+                    $this->fail('A number of steps above the limit must be refused.');
+                } catch (InvalidDateException $e) {
+                    $this->assertSame(sprintf('The number of steps %d leaves the years 1 to 9999.', $steps), $e->getMessage());
+                }
+            }
+        }
+
+        // The limit itself is a number of steps that is accepted: it is the date of
+        // the result that is out of the years.
+        foreach ([$limit, -$limit] as $steps) {
+            try {
+                $unit->add($date, $steps);
+                $this->fail('A move of the limit leaves the years.');
+            } catch (InvalidDateException $e) {
+                $this->assertStringStartsWith('The date ', $e->getMessage());
+                $this->assertStringContainsString('is out of the years 1 to 9999', $e->getMessage());
+            }
+        }
+    }
 }

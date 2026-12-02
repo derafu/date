@@ -21,8 +21,11 @@ use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
+use Derafu\Date\Service\Notation\AbstractMomentNotation;
+use Derafu\Date\Service\Notation\AbstractNotation;
+use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Service\SystemClock;
-use Derafu\Date\Support\DateNotation;
+use Derafu\Date\Support\WallTime;
 use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,7 +38,10 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(SystemClock::class)]
 #[UsesClass(FixedClock::class)]
 #[UsesClass(SkippedDateException::class)]
-#[UsesClass(DateNotation::class)]
+#[UsesClass(FormatNotation::class)]
+#[UsesClass(AbstractNotation::class)]
+#[UsesClass(AbstractMomentNotation::class)]
+#[UsesClass(WallTime::class)]
 class DateParserTest extends TestCase
 {
     private function parser(string $zone = 'UTC'): DateParserInterface
@@ -250,168 +256,6 @@ class DateParserTest extends TestCase
         $this->parser()->parse('invalid-date');
     }
 
-    #[Test]
-    #[DataProvider('provideZones')]
-    public function shouldParseStrictAtTheStartOfTheDay(string $zone, int $timestamp, string $offset): void
-    {
-        $parser = $this->parser($zone);
-
-        foreach (DefaultZone::ALL as $default) {
-            $date = DefaultZone::run($default, static fn (): DateTimeImmutable => $parser->parseStrict('2026-11-28'));
-
-            $this->assertSame($timestamp, $date->getTimestamp());
-            $this->assertSame('2026-11-28 00:00:00', $date->format('Y-m-d H:i:s'));
-            $this->assertSame($offset, $date->format('P'));
-        }
-        $this->assertSame(
-            '2024-01-15 00:00:00',
-            $parser->parseStrict('15/01/2024', 'd/m/Y')->format('Y-m-d H:i:s')
-        );
-    }
-
-    #[Test]
-    public function shouldReadTheFieldsWithFewerDigitsThanTheFormat(): void
-    {
-        $parser = $this->parser();
-
-        // Reading is as tolerant as PHP is; format() gives the canonical form.
-        $this->assertSame('2024-01-05', $parser->parseStrict('2024-1-5')->format('Y-m-d'));
-        $this->assertTrue($parser->isValid('2024-1-5'));
-        $this->assertSame('0024-01-05', $parser->parseStrict('24-01-05')->format('Y-m-d'));
-    }
-
-    #[Test]
-    #[DataProvider('provideInvalidStrictDates')]
-    public function shouldRejectWhatIsNotExactlyADateInTheFormat(string $date, string $format): void
-    {
-        try {
-            $this->parser()->parseStrict($date, $format);
-            $this->fail('A text that is not a date in the format must be refused.');
-        } catch (InvalidDateException $e) {
-            $this->assertSame(sprintf('The date %s is not valid in the format %s.', $date, $format), $e->getMessage());
-            // It is a text that is wrong, not a date that the zone skips.
-            $this->assertNotInstanceOf(SkippedDateException::class, $e);
-        }
-    }
-
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function provideInvalidStrictDates(): array
-    {
-        return [
-            'day that does not exist' => ['2025-02-31', 'Y-m-d'],
-            'month 13' => ['2024-13-01', 'Y-m-d'],
-            'other format' => ['2024-01-15', 'd/m/Y'],
-            'not a date' => ['not a date', 'Y-m-d'],
-            'relative text' => ['tomorrow', 'Y-m-d'],
-        ];
-    }
-
-    /**
-     * Times that a zone skips when the clocks go forward, and days that it
-     * skips: PHP moves them forward without saying it.
-     *
-     * @return array<string, array{string, string, string}>
-     */
-    public static function provideDatesThatTheZoneDoesNotHave(): array
-    {
-        return [
-            'hour skipped' => ['America/Santiago', '2026-09-06 00:30', 'Y-m-d H:i'],
-            'hour skipped, with the hours alone' => ['America/Santiago', '2026-09-06 00', 'Y-m-d H'],
-            'hour skipped, in 12 hours' => ['America/Santiago', '2026-09-06 12:30 AM', 'Y-m-d g:i A'],
-            'hour skipped, with seconds' => ['America/Santiago', '2026-09-06 00:30:15.123456', 'Y-m-d H:i:s.u'],
-            'half an hour skipped' => ['Australia/Lord_Howe', '2026-10-04 02:10', 'Y-m-d H:i'],
-            'day skipped' => ['Pacific/Apia', '2011-12-30', 'Y-m-d'],
-            'day skipped, at the turn of the year' => ['Pacific/Kiritimati', '1994-12-31', 'Y-m-d'],
-            'hour of a day skipped' => ['Pacific/Kiritimati', '1994-12-31 12:00', 'Y-m-d H:i'],
-        ];
-    }
-
-    #[Test]
-    #[DataProvider('provideDatesThatTheZoneDoesNotHave')]
-    public function shouldRejectADateThatTheZoneDoesNotHave(string $zone, string $date, string $format): void
-    {
-        $parser = $this->parser($zone);
-
-        $this->assertFalse($parser->isValid($date, $format));
-        try {
-            $parser->parseStrict($date, $format);
-            $this->fail('A date that the zone skips must be refused.');
-        } catch (SkippedDateException $e) {
-            $this->assertSame(sprintf('The date %s does not exist in the time zone %s.', $date, $zone), $e->getMessage());
-            $this->assertSame($zone, $e->getZone());
-        }
-    }
-
-    #[Test]
-    public function shouldRejectATimeThatTheZoneOfTheTextDoesNotHave(): void
-    {
-        // The zone of the text is the one that skips the time, not the parser's.
-        $parser = $this->parser();
-
-        $this->assertFalse($parser->isValid('2026-09-06 00:30 America/Santiago', 'Y-m-d H:i e'));
-        try {
-            $parser->parseStrict('2026-09-06 00:30 America/Santiago', 'Y-m-d H:i e');
-            $this->fail('A time that the zone of the text skips must be refused.');
-        } catch (SkippedDateException $e) {
-            $this->assertSame(
-                'The date 2026-09-06 00:30 America/Santiago does not exist in the time zone America/Santiago.',
-                $e->getMessage()
-            );
-            $this->assertSame('America/Santiago', $e->getZone());
-        }
-    }
-
-    /**
-     * The same dates exist where the zone does not skip them.
-     *
-     * @return array<string, array{string, string, string, string}>
-     */
-    public static function provideDatesThatTheZoneHas(): array
-    {
-        return [
-            'same text in a zone without the change' => ['UTC', '2026-09-06 00:30', 'Y-m-d H:i', '2026-09-06T00:30:00+00:00'],
-            'same text in other zone' => ['Asia/Tokyo', '2026-09-06 00:30', 'Y-m-d H:i', '2026-09-06T00:30:00+09:00'],
-            'hour after the one skipped' => ['America/Santiago', '2026-09-06 01:30', 'Y-m-d H:i', '2026-09-06T01:30:00-03:00'],
-            'with seconds' => ['America/Santiago', '2026-09-05 00:30:15.123456', 'Y-m-d H:i:s.u', '2026-09-05T00:30:15-04:00'],
-            'day that has no midnight starts at its first hour' => ['America/Santiago', '2026-09-06', 'Y-m-d', '2026-09-06T01:00:00-03:00'],
-            'month that has no midnight on its first day' => ['Africa/Cairo', '2014-08-01', 'Y-m-d', '2014-08-01T01:00:00+03:00'],
-            'time that happens twice is the first one' => ['America/Santiago', '2026-04-04 23:30', 'Y-m-d H:i', '2026-04-04T23:30:00-03:00'],
-            'time alone' => ['UTC', '00:30', 'H:i', '1970-01-01T00:30:00+00:00'],
-            'timestamp' => ['America/Santiago', '1788669000', 'U', '2026-09-06T04:30:00+00:00'],
-            'text with an offset' => ['UTC', '2026-09-06T00:30:00-03:00', 'Y-m-d\TH:i:sP', '2026-09-06T00:30:00-03:00'],
-            'text with a zone that has the time' => ['America/Santiago', '2026-09-06 00:30 UTC', 'Y-m-d H:i e', '2026-09-06T00:30:00+00:00'],
-        ];
-    }
-
-    #[Test]
-    #[DataProvider('provideDatesThatTheZoneHas')]
-    public function shouldAcceptADateThatTheZoneHas(string $zone, string $date, string $format, string $expected): void
-    {
-        $parser = $this->parser($zone);
-
-        $this->assertTrue($parser->isValid($date, $format));
-        $this->assertSame($expected, $parser->parseStrict($date, $format)->format('Y-m-d\TH:i:sP'));
-    }
-
-    #[Test]
-    public function shouldRefuseATextWithANullByteInsteadOfFailingWithAnErrorOfPhp(): void
-    {
-        $parser = $this->parser();
-
-        foreach (["2026-11-28\0", "\0", "2026-\0-28"] as $text) {
-            $this->assertFalse($parser->isValid($text));
-            try {
-                $parser->parseStrict($text);
-                $this->fail('A text with a null byte must be refused.');
-            } catch (InvalidDateException $e) {
-                $this->assertNotInstanceOf(SkippedDateException::class, $e);
-            }
-        }
-        $this->assertFalse($parser->isValid('2026-11-28', "Y-m-d\0"));
-    }
-
     /**
      * Days that start with an hour that happens twice, when the clocks go back at
      * the start of the day. PHP gives the second occurrence for some of them
@@ -437,31 +281,8 @@ class DateParserTest extends TestCase
     {
         $parser = $this->parser($zone);
 
-        $this->assertSame($first, $parser->parseStrict($day)->format('c'));
         $this->assertSame($first, $parser->parse($day)->format('c'));
-        $this->assertSame($first, $parser->parseIso8601($day)->format('c'));
         $this->assertSame($first, $parser->ensure($day)->format('c'));
-        $this->assertSame($first, $parser->parseStrict($day . ' 00:00', 'Y-m-d H:i')->format('c'));
-    }
-
-    #[Test]
-    public function shouldKeepTheMicrosecondsWhenItMovesAnHourToItsFirstOccurrence(): void
-    {
-        $date = $this->parser('Africa/Tunis')->parseStrict('1977-09-24 00:30:15.123456', 'Y-m-d H:i:s.u');
-
-        $this->assertSame('1977-09-24T00:30:15.123456+02:00', $date->format('Y-m-d\TH:i:s.uP'));
-    }
-
-    #[Test]
-    public function shouldNotMoveAnHourThatHappensOnce(): void
-    {
-        $parser = $this->parser('Africa/Tunis');
-
-        // The hour after the repeated one, and the day before.
-        $this->assertSame('1977-09-24T01:00:00+01:00', $parser->parseStrict('1977-09-24 01:00', 'Y-m-d H:i')->format('c'));
-        $this->assertSame('1977-09-23T23:30:00+02:00', $parser->parseStrict('1977-09-23 23:30', 'Y-m-d H:i')->format('c'));
-        // A date with an offset has no changes of time.
-        $this->assertSame('1977-09-24T00:30:00+01:00', $parser->parseIso8601('1977-09-24T00:30:00+01:00')->format('c'));
     }
 
     #[Test]
@@ -471,9 +292,7 @@ class DateParserTest extends TestCase
         // is the last one of the first occurrence of the hour, and PHP reads it so.
         $parser = $this->parser('America/Havana');
 
-        $this->assertSame('2026-11-01T00:59:59-04:00', $parser->parseStrict('2026-11-01 00:59:59', 'Y-m-d H:i:s')->format('c'));
         $this->assertSame('2026-11-01T00:59:59-04:00', $parser->parse('2026-11-01 00:59:59')->format('c'));
-        $this->assertSame('2026-11-01T01:00:00-05:00', $parser->parseStrict('2026-11-01 01:00:00', 'Y-m-d H:i:s')->format('c'));
     }
 
     #[Test]
@@ -491,88 +310,6 @@ class DateParserTest extends TestCase
 
             $this->assertSame($expected, $parser->parse('tomorrow')->format('c'), $zone);
             $this->assertSame($expected, $parser->parse('midnight tomorrow')->format('c'), $zone);
-        }
-    }
-
-    /**
-     * @return array<string, array{string, string, string}>
-     */
-    public static function provideIso8601Texts(): array
-    {
-        return [
-            'a date' => ['America/Santiago', '2026-11-28', '2026-11-28T00:00:00-03:00'],
-            'a date and a time' => ['America/Santiago', '2026-11-28T10:30', '2026-11-28T10:30:00-03:00'],
-            'with seconds and a space' => ['America/Santiago', '2026-11-28 10:30:15', '2026-11-28T10:30:15-03:00'],
-            'with a fraction' => ['America/Santiago', '2026-11-28T10:30:15.123456', '2026-11-28T10:30:15-03:00'],
-            'in UTC' => ['America/Santiago', '2026-11-28T10:30:00Z', '2026-11-28T10:30:00+00:00'],
-            'with an offset' => ['UTC', '2026-11-28T10:30:00+09:00', '2026-11-28T10:30:00+09:00'],
-            'in another zone' => ['Asia/Tokyo', '2026-11-28', '2026-11-28T00:00:00+09:00'],
-            'a day that has no midnight' => ['America/Santiago', '2026-09-06', '2026-09-06T01:00:00-03:00'],
-            'a time that happens twice' => ['America/Santiago', '2026-04-04T23:30', '2026-04-04T23:30:00-03:00'],
-        ];
-    }
-
-    #[Test]
-    #[DataProvider('provideIso8601Texts')]
-    public function shouldReadAnAbsoluteDateInIso8601(string $zone, string $text, string $expected): void
-    {
-        $this->assertSame($expected, $this->parser($zone)->parseIso8601($text)->format('c'));
-    }
-
-    #[Test]
-    #[DataProvider('provideTextsThatAreNotIso8601')]
-    public function shouldRefuseWhatIsNotAnAbsoluteDateInIso8601(string $text): void
-    {
-        try {
-            $this->parser()->parseIso8601($text);
-            $this->fail('A text that is not an absolute date in ISO 8601 must be refused.');
-        } catch (InvalidDateException $e) {
-            $this->assertSame(sprintf('The date %s is not an absolute date in ISO 8601.', $text), $e->getMessage());
-            $this->assertNotInstanceOf(SkippedDateException::class, $e);
-        }
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideTextsThatAreNotIso8601(): array
-    {
-        return [
-            'relative text' => ['tomorrow'],
-            'a day that the month does not have' => ['2026-02-30'],
-            'other format' => ['28/11/2026'],
-            'a line break at the end' => ["2026-11-28\n"],
-            'an offset of 25 hours' => ['2026-11-28T10:00:00+25:00'],
-            'a null byte' => ["2026-11-28\0"],
-            'empty' => [''],
-        ];
-    }
-
-    #[Test]
-    public function shouldRefuseAnAbsoluteDateThatTheZoneSkips(): void
-    {
-        $parser = $this->parser('America/Santiago');
-
-        $this->assertSame('2026-09-06T00:30:00-03:00', $parser->parseIso8601('2026-09-06T00:30:00-03:00')->format('c'));
-        try {
-            $parser->parseIso8601('2026-09-06T00:30');
-            $this->fail('A time that the zone skips must be refused.');
-        } catch (SkippedDateException $e) {
-            $this->assertSame('America/Santiago', $e->getZone());
-            $this->assertSame('The date 2026-09-06T00:30 does not exist in the time zone America/Santiago.', $e->getMessage());
-        }
-    }
-
-    #[Test]
-    public function shouldReadTheSameTextInTheDefaultZonesOfPhpAsInTheZoneOfTheParser(): void
-    {
-        foreach (DefaultZone::ALL as $default) {
-            $result = DefaultZone::run(
-                $default,
-                fn (): string => $this->parser('America/Santiago')->parseStrict('2026-09-05 00:30', 'Y-m-d H:i')->format('c')
-            );
-
-            $this->assertSame('2026-09-05T00:30:00-04:00', $result);
         }
     }
 
@@ -596,28 +333,6 @@ class DateParserTest extends TestCase
         $this->assertSame('2026-11-28T10:00:00+09:00', $parser->ensure($tokyo)->format('c'));
         $this->assertSame('Asia/Tokyo', $parser->ensure($tokyo)->getTimezone()->getName());
         $this->assertSame('2026-11-28T00:00:00-03:00', $parser->ensure('2026-11-28')->format('c'));
-    }
-
-    #[Test]
-    #[DataProvider('provideValidationData')]
-    public function shouldValidateDates(string $date, string $format, bool $expected): void
-    {
-        $this->assertSame($expected, $this->parser('America/Santiago')->isValid($date, $format));
-    }
-
-    /**
-     * @return array<string, array{string, string, bool}>
-     */
-    public static function provideValidationData(): array
-    {
-        return [
-            'valid date standard format' => ['2024-01-15', 'Y-m-d', true],
-            'valid date custom format' => ['15/01/2024', 'd/m/Y', true],
-            'invalid day' => ['2024-02-30', 'Y-m-d', false],
-            'invalid month' => ['2024-13-01', 'Y-m-d', false],
-            'invalid format' => ['2024-01-15', 'd/m/Y', false],
-            'non-date string' => ['not a date', 'Y-m-d', false],
-        ];
     }
 
     #[Test]

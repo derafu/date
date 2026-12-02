@@ -17,9 +17,9 @@ use DateTimeInterface;
 use DateTimeZone;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Exception\InvalidDateException;
-use Derafu\Date\Exception\InvalidMonthException;
 use Derafu\Date\Exception\InvalidPeriodException;
-use Derafu\Date\Support\DateNotation;
+use Derafu\Date\Service\DateContext;
+use Derafu\Date\Service\Notation\FormatNotation;
 use JsonSerializable;
 use Stringable;
 use Throwable;
@@ -42,6 +42,16 @@ final readonly class Period implements JsonSerializable, Stringable
      * than this leaves them whatever the period is.
      */
     private const int MAX_STEPS = 3_660_000;
+
+    /**
+     * Lowest year of the numbers that are valid by default.
+     */
+    private const int YEAR_MIN = 2000;
+
+    /**
+     * Highest year of the numbers that are valid by default.
+     */
+    private const int YEAR_MAX = 2100;
 
     /**
      * First day, as the start of that day in UTC: the days are counted and
@@ -172,6 +182,67 @@ final readonly class Period implements JsonSerializable, Stringable
     public static function year(int $year): self
     {
         return self::months(Month::of($year, 1), Month::of($year, 12));
+    }
+
+    /**
+     * Tells if a number is a year or a year and a month, within some years.
+     *
+     * @param int $number The number, written as `AAAA` or `AAAAMM`.
+     * @param int $yearFrom Lowest year.
+     * @param int $yearTo Highest year.
+     * @param int|null $length Digits that the number must have (4 or 6), or
+     * `null` for either.
+     */
+    public static function isValidNumber(
+        int $number,
+        int $yearFrom = self::YEAR_MIN,
+        int $yearTo = self::YEAR_MAX,
+        ?int $length = null
+    ): bool {
+        $text = (string) $number;
+        $digits = strlen($text);
+        if ($length !== null && $length !== $digits) {
+            return false;
+        }
+
+        if ($digits === 4) {
+            return $number >= $yearFrom && $number <= $yearTo;
+        }
+
+        if ($digits === 6) {
+            $year = (int) substr($text, 0, 4);
+            $month = (int) substr($text, 4);
+
+            return $year >= $yearFrom
+                && $year <= $yearTo
+                && $month >= 1
+                && $month <= 12
+            ;
+        }
+
+        return false;
+    }
+
+    /**
+     * Tells if a number is a year (`AAAA`), within some years.
+     */
+    public static function isValidYearNumber(
+        int $number,
+        int $yearFrom = self::YEAR_MIN,
+        int $yearTo = self::YEAR_MAX
+    ): bool {
+        return self::isValidNumber($number, $yearFrom, $yearTo, 4);
+    }
+
+    /**
+     * Tells if a number is a year and a month (`AAAAMM`), within some years.
+     */
+    public static function isValidMonthNumber(
+        int $number,
+        int $yearFrom = self::YEAR_MIN,
+        int $yearTo = self::YEAR_MAX
+    ): bool {
+        return self::isValidNumber($number, $yearFrom, $yearTo, 6);
     }
 
     /**
@@ -359,7 +430,7 @@ final readonly class Period implements JsonSerializable, Stringable
                 self::key(DateUnit::DAY->add($this->start, $days)),
                 self::key(DateUnit::DAY->add($this->end, $days))
             );
-        } catch (InvalidDateException|InvalidMonthException $e) {
+        } catch (InvalidDateException $e) {
             throw self::outOfYears($e);
         }
     }
@@ -557,9 +628,9 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private static function addMonths(DateTimeImmutable $day, int $months): DateTimeImmutable
     {
-        $index = (int) $day->format('Y') * 12 + (int) $day->format('n') - 1 + $months;
-        $year = intdiv($index, 12);
-        $month = $index % 12 + 1;
+        // A month out of 1 to 12 moves the year: setDate() counts it from the year.
+        $year = (int) $day->format('Y');
+        $month = (int) $day->format('n') + $months;
         $days = (int) $day->setDate($year, $month, 1)->format('t');
 
         return $day->setDate($year, $month, min((int) $day->format('j'), $days));
@@ -579,7 +650,7 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private static function isSupported(string $day): bool
     {
-        return preg_match('/^(?!0000)\d{4}-\d{2}-\d{2}$/D', $day) === 1;
+        return strlen($day) === 10 && $day >= '0001-01-01' && $day <= '9999-12-31';
     }
 
     /**
@@ -587,7 +658,7 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private static function outOfYears(?Throwable $previous = null): InvalidPeriodException
     {
-        return new InvalidPeriodException(['The period is out of the years 1 to 9999.'], 0, $previous);
+        return new InvalidPeriodException(['The period is out of the years 1 to 9999.'], previous: $previous);
     }
 
     /**
@@ -606,13 +677,17 @@ final readonly class Period implements JsonSerializable, Stringable
      */
     private static function dayOf(DateTimeInterface|string $date): string
     {
-        $day = $date instanceof DateTimeInterface
-            ? self::key($date)
-            : DateNotation::reformat($date, 'Y-m-d') ?? throw new InvalidDateException([
+        if ($date instanceof DateTimeInterface) {
+            $day = self::key($date);
+        } elseif (self::isExactDay($date)) {
+            $day = $date;
+        } else {
+            throw new InvalidDateException([
                 'The date {date} is not valid in the format {format}.',
                 'date' => $date,
                 'format' => 'Y-m-d',
             ]);
+        }
 
         if (!self::isSupported($day)) {
             throw new InvalidDateException([
@@ -622,6 +697,21 @@ final readonly class Period implements JsonSerializable, Stringable
         }
 
         return $day;
+    }
+
+    /**
+     * Tells if a text is a day that exists, written exactly as `Y-m-d`: the
+     * text that is read from it, written again, is the same one (`2025-1-5`
+     * is read, but it is not written so).
+     */
+    private static function isExactDay(string $text): bool
+    {
+        $notation = new FormatNotation('Y-m-d');
+        if (!$notation->isValid($text)) {
+            return false;
+        }
+
+        return $notation->format($notation->parse($text, new DateContext(new DateTimeZone('UTC')))) === $text;
     }
 
     /**

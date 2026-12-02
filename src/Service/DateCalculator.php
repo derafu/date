@@ -20,6 +20,7 @@ use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Enum\Weekday;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
+use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 
@@ -40,6 +41,16 @@ final class DateCalculator implements DateCalculatorInterface
     private readonly DateParserInterface $parser;
 
     /**
+     * Reads the days that the calculator gives as dates.
+     */
+    private readonly FormatNotation $day;
+
+    /**
+     * Reads the last instant of the last day that the calculator can give.
+     */
+    private readonly FormatNotation $dayAndTime;
+
+    /**
      * @param DateContext|null $context Time zone and clock. Without it, the
      * default zone of PHP and the clock of the system.
      */
@@ -47,6 +58,8 @@ final class DateCalculator implements DateCalculatorInterface
     {
         $this->context = $context ?? new DateContext();
         $this->parser = new DateParser($this->context);
+        $this->day = new FormatNotation('Y-m-d');
+        $this->dayAndTime = new FormatNotation('Y-m-d H:i:s.u');
     }
 
     /**
@@ -261,7 +274,7 @@ final class DateCalculator implements DateCalculatorInterface
      */
     private function startOf(DateTimeImmutable $day): DateTimeImmutable
     {
-        return $this->parser->parseStrict($day->format('Y-m-d'));
+        return $this->day->parse($day->format('Y-m-d'), $this->context);
     }
 
     /**
@@ -280,7 +293,7 @@ final class DateCalculator implements DateCalculatorInterface
         // end of its last minute.
         $following = $day->modify('+1 day');
         if ((int) $following->format('Y') > 9999) {
-            return $this->parser->parseStrict($day->format('Y-m-d') . ' 23:59:59.999999', 'Y-m-d H:i:s.u');
+            return $this->dayAndTime->parse($day->format('Y-m-d') . ' 23:59:59.999999', $this->context);
         }
 
         $next = $this->parser->parse($following->format('Y-m-d'));

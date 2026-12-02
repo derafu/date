@@ -23,8 +23,11 @@ use Derafu\Date\Service\DateCalculator;
 use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
+use Derafu\Date\Service\Notation\AbstractMomentNotation;
+use Derafu\Date\Service\Notation\AbstractNotation;
+use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Service\SystemClock;
-use Derafu\Date\Support\DateNotation;
+use Derafu\Date\Support\WallTime;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -41,7 +44,10 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(SystemClock::class)]
 #[UsesClass(Month::class)]
 #[UsesClass(Period::class)]
-#[UsesClass(DateNotation::class)]
+#[UsesClass(FormatNotation::class)]
+#[UsesClass(AbstractNotation::class)]
+#[UsesClass(AbstractMomentNotation::class)]
+#[UsesClass(WallTime::class)]
 #[UsesClass(DateUnit::class)]
 #[UsesClass(Weekday::class)]
 #[UsesClass(SkippedDateException::class)]
@@ -268,8 +274,8 @@ class DateCalculatorTest extends TestCase
     public function shouldGiveTheFirstAndTheLastInstantOfTheDaysAroundEveryChangeOfTimeOfEveryZone(): void
     {
         $utc = new DateTimeZone('UTC');
-        $from = strtotime('1970-01-02');
-        $to = strtotime('2040-01-01');
+        $from = strtotime('1900-01-02');
+        $to = strtotime('2100-12-31');
         $checked = 0;
         $wrong = [];
 

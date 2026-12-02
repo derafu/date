@@ -19,6 +19,7 @@ use Derafu\Date\Service\DateContext;
 use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
+use Derafu\Date\Support\WallTime;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -34,6 +35,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(DateContext::class)]
 #[UsesClass(SystemClock::class)]
 #[UsesClass(DateUnit::class)]
+#[UsesClass(WallTime::class)]
 class MonthTest extends TestCase
 {
     #[Test]
@@ -277,5 +279,95 @@ class MonthTest extends TestCase
         $period = Month::of(2024, 2)->toPeriod();
 
         $this->assertSame('2024-02-01/2024-02-29', $period->toString());
+    }
+
+    #[Test]
+    #[DataProvider('provideTextsThatAreNotMonths')]
+    public function shouldRefuseATextThatIsNotExactlyAMonth(string $text): void
+    {
+        try {
+            Month::fromString($text);
+            $this->fail('A text that is not a month must be refused.');
+        } catch (InvalidMonthException $e) {
+            $this->assertSame(sprintf('Invalid month text: %s.', $text), $e->getMessage());
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideTextsThatAreNotMonths(): array
+    {
+        return [
+            'something before the year' => ['x2026-11'],
+            'a space before the year' => [' 2026-11'],
+            'something after the month' => ['2026-11x'],
+            'a line break after the month' => ["2026-11\n"],
+            'a day' => ['2026-11-28'],
+            'a year of five digits' => ['12026-11'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideNumbersThatAreNotMonths')]
+    public function shouldRefuseANumberThatIsNotSixDigitsOfAMonth(int $number): void
+    {
+        try {
+            Month::fromInt($number);
+            $this->fail('A number that is not a month must be refused.');
+        } catch (InvalidMonthException $e) {
+            $this->assertSame(sprintf('Invalid month period: %d.', $number), $e->getMessage());
+        }
+        $this->assertNull(Month::tryFromInt($number));
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function provideNumbersThatAreNotMonths(): array
+    {
+        return [
+            'five digits that end in a valid month' => [20241],
+            'seven digits' => [2024011],
+            'four digits' => [2024],
+            'a month 0' => [202400],
+            'a month 13' => [202413],
+            'a negative number of six digits' => [-12345],
+            'zero' => [0],
+        ];
+    }
+
+    #[Test]
+    public function shouldMoveOneMonthByDefault(): void
+    {
+        $month = Month::of(2026, 11);
+
+        $this->assertSame('2026-12', $month->next()->toString());
+        $this->assertSame('2026-10', $month->previous()->toString());
+        $this->assertTrue($month->equals($month->previous(0)));
+        $this->assertTrue($month->equals($month->next(0)));
+    }
+
+    #[Test]
+    public function shouldNotBeBeforeOrAfterItself(): void
+    {
+        $month = Month::of(2026, 11);
+        $same = Month::of(2026, 11);
+
+        $this->assertFalse($month->isBefore($same));
+        $this->assertFalse($month->isAfter($same));
+        $this->assertSame(0, $month->compareTo($same));
+    }
+
+    #[Test]
+    public function shouldReadTheFirstAndTheLastMonthThatSixDigitsCanSay(): void
+    {
+        // The year has four digits and the first one is not zero: from 1000 to 9999.
+        $this->assertSame('1000-01', Month::fromInt(100001)->toString());
+        $this->assertSame('9999-12', Month::fromInt(999912)->toString());
+        $this->assertNull(Month::tryFromInt(99912));
+        $this->assertNull(Month::tryFromInt(1000000));
+        $this->assertNull(Month::tryFromInt(100000));
+        $this->assertNull(Month::tryFromInt(999999));
     }
 }

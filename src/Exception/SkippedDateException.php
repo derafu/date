@@ -36,7 +36,7 @@ class SkippedDateException extends InvalidDateException
             'The date {date} does not exist in the time zone {zone}.',
             'date' => $date,
             'zone' => $zone,
-        ], 0, $previous);
+        ], previous: $previous);
     }
 
     /**

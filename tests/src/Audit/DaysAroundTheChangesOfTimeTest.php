@@ -17,8 +17,8 @@ use DateTimeZone;
 use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\Service\DateCalculator;
 use Derafu\Date\Service\DateContext;
-use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
+use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\ValueObject\WorkCalendar;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,17 +42,23 @@ use PHPUnit\Framework\TestCase;
 final class DaysAroundTheChangesOfTimeTest extends TestCase
 {
     /**
+     * The changes of time of each zone that are checked, spread over 1900 to 2100.
+     */
+    private const CHANGES_PER_ZONE = 30;
+
+    /**
+     * The days at random of each zone, between 1900 and 2100.
+     */
+    private const RANDOM_DAYS_PER_ZONE = 20;
+
+    /**
+     * Every zone that PHP knows, and the offsets that are not zones.
+     *
      * @return array<string, array{string}>
      */
     public static function provideZones(): array
     {
-        $zones = [
-            'UTC', 'America/Santiago', 'Asia/Tokyo', 'Pacific/Apia', 'Pacific/Kiritimati', 'Africa/Casablanca',
-            'Asia/Tehran', 'Australia/Lord_Howe', 'Africa/Cairo', 'Asia/Kathmandu', 'Antarctica/Casey',
-            'Antarctica/Vostok', 'Asia/Amman', 'Africa/Tunis', 'America/Havana', 'Africa/Algiers', 'Europe/Madrid',
-            'America/St_Johns', 'Pacific/Chatham', 'Pacific/Pago_Pago', 'Europe/London', 'America/Sao_Paulo',
-            'Asia/Gaza', 'America/Asuncion', 'Africa/Juba', 'Atlantic/Azores',
-        ];
+        $zones = [...DateTimeZone::listIdentifiers(), '+05:30', '-03:00'];
 
         return array_combine($zones, array_map(static fn (string $zone): array => [$zone], $zones));
     }
@@ -65,7 +71,7 @@ final class DaysAroundTheChangesOfTimeTest extends TestCase
         $zone = new DateTimeZone($name);
         $context = new DateContext($zone, new FixedClock('2026-11-28T12:00:00+00:00'));
         $calculator = new DateCalculator($context);
-        $parser = new DateParser($context);
+        $notation = new FormatNotation('Y-m-d H:i:s');
         $calendar = new WorkCalendar(['2026-01-01'], context: $context);
         $failures = [];
         $checked = 0;
@@ -87,7 +93,7 @@ final class DaysAroundTheChangesOfTimeTest extends TestCase
             if ($before->format('Y-m-d') >= $day || $after->format('Y-m-d') <= $day) {
                 $failures[] = "$name $day: the instants around the day are not of other days";
             }
-            if ($parser->isValid($first->format('Y-m-d H:i:s'), 'Y-m-d H:i:s') === false) {
+            if ($notation->isValid($first->format('Y-m-d H:i:s'), $context) === false) {
                 $failures[] = "$name $day: the start of the day is not a time of the zone";
             }
 
@@ -137,8 +143,8 @@ final class DaysAroundTheChangesOfTimeTest extends TestCase
                 } catch (SkippedDateException) {
                     continue;
                 }
-                $onBirthday = new DateCalculator(new DateContext($zone, new FixedClock($firstOfBirthday->format('Y-m-d\TH:i:s.uP'))));
-                $beforeBirthday = new DateCalculator(new DateContext($zone, new FixedClock($lastOfDayBefore->format('Y-m-d\TH:i:s.uP'))));
+                $onBirthday = new DateCalculator(new DateContext($zone, new FixedClock($firstOfBirthday)));
+                $beforeBirthday = new DateCalculator(new DateContext($zone, new FixedClock($lastOfDayBefore)));
                 $failures = [
                     ...$failures,
                     ...$this->expect($years, $onBirthday->age($born), "$name born $born, on $birthday"),
@@ -152,31 +158,42 @@ final class DaysAroundTheChangesOfTimeTest extends TestCase
     }
 
     /**
-     * The days around the changes of time of a zone, from 1970 to 2040: the day of
-     * each change, the one before and the one after.
+     * The days around the changes of time of a zone, from 1900 to 2100: the day of
+     * each change, the one before and the one after, spread over all the years, plus
+     * days at random.
      *
      * @return list<string>
      */
     private function days(DateTimeZone $zone): array
     {
+        $from = strtotime('1900-01-02');
+        $to = strtotime('2100-12-31');
+
         /** @var list<array{ts: int, time: string, offset: int, isdst: bool, abbr: string}>|false $transitions */
-        $transitions = $zone->getTransitions(strtotime('1970-01-02'), strtotime('2040-01-01'));
+        $transitions = $zone->getTransitions($from, $to);
+        $changes = $transitions === false ? [] : array_slice($transitions, 1);
+        $step = max(1, intdiv(count($changes), self::CHANGES_PER_ZONE));
+
         $days = [];
-        foreach ($transitions === false ? [] : array_slice($transitions, 1) as $transition) {
+        foreach ($changes as $index => $transition) {
+            if ($index % $step !== 0) {
+                continue;
+            }
             $moment = (new DateTimeImmutable('@' . $transition['ts']))->setTimezone($zone);
             foreach ([-1, 0, 1] as $shift) {
                 $days[$moment->modify("$shift days")->format('Y-m-d')] = true;
             }
         }
         mt_srand(crc32($zone->getName()));
-        for ($count = 0; $count < 6; $count++) {
-            $days[date('Y-m-d', mt_rand(strtotime('1970-01-02'), strtotime('2040-01-01')))] = true;
+        for ($count = 0; $count < self::RANDOM_DAYS_PER_ZONE; $count++) {
+            $days[date('Y-m-d', mt_rand($from, $to))] = true;
+        }
+        // The edges of the range.
+        foreach (['1900-01-02', '1900-12-31', '2000-02-29', '2100-01-01', '2100-12-31'] as $edge) {
+            $days[$edge] = true;
         }
 
-        $days = array_keys($days);
-        $step = max(1, intdiv(count($days), 30));
-
-        return array_values(array_filter($days, static fn (string $day, int $index): bool => $index % $step === 0, ARRAY_FILTER_USE_BOTH));
+        return array_keys($days);
     }
 
     /**

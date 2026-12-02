@@ -17,7 +17,11 @@ use DateTimeZone;
 use Derafu\Date\Enum\DateUnit;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\InvalidPeriodException;
-use Derafu\Date\Support\DateNotation;
+use Derafu\Date\Service\DateContext;
+use Derafu\Date\Service\Notation\AbstractMomentNotation;
+use Derafu\Date\Service\Notation\AbstractNotation;
+use Derafu\Date\Service\Notation\FormatNotation;
+use Derafu\Date\Support\WallTime;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -30,7 +34,11 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Period::class)]
 #[UsesClass(Month::class)]
 #[UsesClass(DateUnit::class)]
-#[UsesClass(DateNotation::class)]
+#[UsesClass(FormatNotation::class)]
+#[UsesClass(AbstractNotation::class)]
+#[UsesClass(AbstractMomentNotation::class)]
+#[UsesClass(DateContext::class)]
+#[UsesClass(WallTime::class)]
 class PeriodTest extends TestCase
 {
     #[Test]
@@ -540,5 +548,136 @@ class PeriodTest extends TestCase
         $this->assertSame(['start' => '2024-03-15', 'end' => '2024-04-14'], $period->toArray());
         $this->assertSame('{"start":"2024-03-15","end":"2024-04-14"}', json_encode($period));
         $this->assertSame('2024-03-15/2024-04-14', (string) $period);
+    }
+
+    #[Test]
+    #[DataProvider('provideNumbers')]
+    public function shouldValidateTheNumbersOfAYearAndOfAMonth(int $number, int $yearFrom, int $yearTo, ?int $length, bool $expected): void
+    {
+        $this->assertSame($expected, Period::isValidNumber($number, $yearFrom, $yearTo, $length));
+    }
+
+    /**
+     * @return array<string, array{int, int, int, int|null, bool}>
+     */
+    public static function provideNumbers(): array
+    {
+        return [
+            'valid year' => [2024, 2000, 2100, 4, true],
+            'valid month' => [202401, 2000, 2100, 6, true],
+            'invalid year range' => [1999, 2000, 2100, 4, false],
+            'invalid month' => [202413, 2000, 2100, 6, false],
+            'invalid length' => [2024, 2000, 2100, 6, false],
+            'first year of the range' => [2000, 2000, 2100, 4, true],
+            'last year of the range' => [2100, 2000, 2100, 4, true],
+            'first month of the range' => [200001, 2000, 2100, 6, true],
+            'last month of the range' => [210012, 2000, 2100, 6, true],
+            'month before the range' => [199912, 2000, 2100, 6, false],
+            'month after the range' => [210101, 2000, 2100, 6, false],
+            'month 0' => [202400, 2000, 2100, 6, false],
+            'month 12' => [202412, 2000, 2100, 6, true],
+            'any length year' => [2024, 2000, 2100, null, true],
+            'any length month' => [202401, 2000, 2100, null, true],
+            'five digits' => [20241, 2000, 2100, null, false],
+            'seven digits' => [2024011, 2000, 2100, null, false],
+        ];
+    }
+
+    #[Test]
+    public function shouldValidateYearsAndMonthsWithTheDefaultRange(): void
+    {
+        $this->assertTrue(Period::isValidYearNumber(2024));
+        $this->assertFalse(Period::isValidYearNumber(1999));
+        $this->assertFalse(Period::isValidYearNumber(2101));
+        $this->assertFalse(Period::isValidYearNumber(202401));
+        $this->assertTrue(Period::isValidYearNumber(1999, 1900, 2000));
+
+        $this->assertTrue(Period::isValidMonthNumber(202401));
+        $this->assertFalse(Period::isValidMonthNumber(202413));
+        $this->assertFalse(Period::isValidMonthNumber(199912));
+        $this->assertFalse(Period::isValidMonthNumber(210101));
+        $this->assertFalse(Period::isValidMonthNumber(2024));
+        $this->assertTrue(Period::isValidMonthNumber(199912, 1990, 2000));
+    }
+
+    /**
+     * Each unit is a whole number of them that starts and ends where the unit does:
+     * a period that has only one of the two ends, or ends in another month, is not.
+     *
+     * @return array<string, array{string, string, DateUnit, bool}>
+     */
+    public static function provideAlignments(): array
+    {
+        return [
+            'a week from Monday to Sunday' => ['2026-11-23', '2026-11-29', DateUnit::WEEK, true],
+            'a week that ends on Saturday' => ['2026-11-23', '2026-11-28', DateUnit::WEEK, false],
+            'a week that starts on Tuesday' => ['2026-11-24', '2026-11-29', DateUnit::WEEK, false],
+            'a month that ends before its last day' => ['2026-11-01', '2026-11-29', DateUnit::MONTH, false],
+            'a month that starts after its first day' => ['2026-11-02', '2026-11-30', DateUnit::MONTH, false],
+            'a quarter' => ['2026-01-01', '2026-03-31', DateUnit::QUARTER, true],
+            'the third quarter' => ['2026-07-01', '2026-09-30', DateUnit::QUARTER, true],
+            'a quarter that ends before the last day' => ['2026-01-01', '2026-03-30', DateUnit::QUARTER, false],
+            'a quarter that starts after the first day' => ['2026-01-02', '2026-03-31', DateUnit::QUARTER, false],
+            'a quarter that starts in the second month' => ['2026-02-01', '2026-03-31', DateUnit::QUARTER, false],
+            'a quarter that ends in the second month' => ['2026-01-01', '2026-02-28', DateUnit::QUARTER, false],
+            'a semester' => ['2026-01-01', '2026-06-30', DateUnit::SEMESTER, true],
+            'the second semester' => ['2026-07-01', '2026-12-31', DateUnit::SEMESTER, true],
+            'a semester that ends before the last day' => ['2026-01-01', '2026-06-29', DateUnit::SEMESTER, false],
+            'a semester that starts after the first day' => ['2026-01-02', '2026-06-30', DateUnit::SEMESTER, false],
+            'a semester that starts in the second month' => ['2026-02-01', '2026-06-30', DateUnit::SEMESTER, false],
+            'a semester that ends in the fifth month' => ['2026-01-01', '2026-05-31', DateUnit::SEMESTER, false],
+            'a year' => ['2026-01-01', '2026-12-31', DateUnit::YEAR, true],
+            'a year that ends before the last day' => ['2026-01-01', '2026-12-30', DateUnit::YEAR, false],
+            'a year that starts after the first day' => ['2026-01-02', '2026-12-31', DateUnit::YEAR, false],
+            'a year that starts in February' => ['2026-02-01', '2026-12-31', DateUnit::YEAR, false],
+            'a year that ends in November' => ['2026-01-01', '2026-11-30', DateUnit::YEAR, false],
+            'any days are days' => ['2026-11-03', '2026-11-05', DateUnit::DAY, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideAlignments')]
+    public function shouldTellWhichUnitsItIsAlignedTo(string $start, string $end, DateUnit $unit, bool $expected): void
+    {
+        $this->assertSame($expected, Period::between($start, $end)->isAlignedTo($unit));
+    }
+
+    #[Test]
+    public function shouldSayWhyANumberOfUnitsIsRefused(): void
+    {
+        foreach ([0, -1] as $count) {
+            try {
+                Period::starting('2026-01-01', DateUnit::MONTH, $count);
+                $this->fail('A number of units less than 1 must be refused.');
+            } catch (InvalidPeriodException $e) {
+                $this->assertSame(sprintf('The number of units of the period must be 1 or greater, %d was given.', $count), $e->getMessage());
+            }
+            try {
+                Period::month(2026, 1)->split(DateUnit::DAY, $count);
+                $this->fail('A number of units less than 1 must be refused.');
+            } catch (InvalidPeriodException $e) {
+                $this->assertSame(sprintf('The number of units of the period must be 1 or greater, %d was given.', $count), $e->getMessage());
+            }
+        }
+    }
+
+    #[Test]
+    public function shouldRefuseADateOfAYearWithMoreThanFourDigits(): void
+    {
+        $date = (new DateTimeImmutable('2026-01-01', new DateTimeZone('UTC')))->setDate(12026, 1, 1);
+
+        $this->expectException(InvalidDateException::class);
+        $this->expectExceptionMessage('The date 12026-01-01 is out of the years 1 to 9999.');
+
+        Period::between($date, $date);
+    }
+
+    #[Test]
+    public function shouldCountTheDaysOfAllTheYears(): void
+    {
+        // Every day from January 1 of the year 1 to December 31 of the year 9999.
+        $this->assertSame(3_652_059, Period::between('0001-01-01', '9999-12-31')->getDays());
+        $this->assertSame(366, Period::year(9996)->getDays());
+        $this->assertSame(365, Period::year(1)->getDays());
     }
 }
