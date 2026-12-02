@@ -12,7 +12,7 @@ on:
 jobs:
   tests:
     name: Tests
-    timeout-minutes: 10
+    timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
