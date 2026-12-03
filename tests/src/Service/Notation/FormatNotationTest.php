@@ -266,10 +266,11 @@ class FormatNotationTest extends TestCase
     #[Test]
     public function shouldNotMoveTheLastSecondBeforeTheClocksGoBack(): void
     {
-        // The clocks go back in Havana on November 1, 2026 at 01:00: the second before
-        // is the last one of the first occurrence of the hour, and PHP reads it so.
-        $this->assertSame('2026-11-01T00:59:59-04:00', $this->parse('2026-11-01 00:59:59', 'Y-m-d H:i:s', 'America/Havana')->format('c'));
-        $this->assertSame('2026-11-01T01:00:00-05:00', $this->parse('2026-11-01 01:00:00', 'Y-m-d H:i:s', 'America/Havana')->format('c'));
+        // The clocks went back in New York on November 2, 2025 at 02:00 (to 01:00): the
+        // second before is the last one of the first occurrence of the hour, and the
+        // second after the repeated hour happens once.
+        $this->assertSame('2025-11-02T01:59:59-04:00', $this->parse('2025-11-02 01:59:59', 'Y-m-d H:i:s', 'America/New_York')->format('c'));
+        $this->assertSame('2025-11-02T02:00:00-05:00', $this->parse('2025-11-02 02:00:00', 'Y-m-d H:i:s', 'America/New_York')->format('c'));
     }
 
     #[Test]
