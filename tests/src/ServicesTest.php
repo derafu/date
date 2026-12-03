@@ -16,10 +16,18 @@ use Derafu\Date\Contract\DateCalculatorInterface;
 use Derafu\Date\Contract\DateFormatterInterface;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Service\DateContext;
+use Derafu\Date\Service\Notation\HtmlDateNotation;
+use Derafu\Date\Service\Notation\HtmlDateTimeLocalNotation;
+use Derafu\Date\Service\Notation\HtmlMonthNotation;
+use Derafu\Date\Service\Notation\HtmlTimeNotation;
+use Derafu\Date\Service\Notation\HtmlWeekNotation;
+use Derafu\Date\Service\Notation\Iso8601Notation;
+use Derafu\Date\Service\Notation\SqlNotation;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Translation\DateTranslationResourceProvider;
 use Derafu\Date\ValueObject\Month;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Config\FileLocator;
@@ -83,6 +91,41 @@ final class ServicesTest extends TestCase
         self::assertFalse($container->getDefinition(DateTranslationResourceProvider::class)->isPublic());
         $services = $this->services($container);
         self::assertSame($services->get(DateFormatterInterface::class), $services->get(DateFormatterInterface::class));
+    }
+
+    /** @return array<string, array{class-string}> */
+    public static function notationProvider(): array
+    {
+        return [
+            'html date' => [HtmlDateNotation::class],
+            'html date time local' => [HtmlDateTimeLocalNotation::class],
+            'html month' => [HtmlMonthNotation::class],
+            'html week' => [HtmlWeekNotation::class],
+            'html time' => [HtmlTimeNotation::class],
+            'iso 8601' => [Iso8601Notation::class],
+            'sql' => [SqlNotation::class],
+        ];
+    }
+
+    /** @param class-string $class */
+    #[DataProvider('notationProvider')]
+    public function testTheNotationsWithoutArgumentsAreRegisteredByTheirClassAndPrivate(string $class): void
+    {
+        $container = $this->loadContainer();
+        self::assertTrue($container->hasDefinition($class));
+        self::assertFalse($container->getDefinition($class)->isPublic());
+        self::assertInstanceOf($class, $this->services($container)->get($class));
+    }
+
+    public function testTheNotationReadsInTheZoneOfTheContextOfTheApplication(): void
+    {
+        $services = $this->services($this->loadContainer());
+        $context = $services->get(DateContext::class);
+        $notation = $services->get(HtmlDateNotation::class);
+        self::assertInstanceOf(DateContext::class, $context);
+        self::assertInstanceOf(HtmlDateNotation::class, $notation);
+
+        self::assertSame('2026-11-28T00:00:00-03:00', $notation->parse('2026-11-28', $context)->format('c'));
     }
 
     public function testTheServicesWorkInTheZoneThatTheApplicationConfigures(): void
