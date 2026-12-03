@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Derafu\Date\Contract;
 
 use DateTimeInterface;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Translation\Contract\TranslatableMessageInterface;
 
@@ -26,13 +27,14 @@ use Derafu\Translation\Contract\TranslatableMessageInterface;
 interface DateFormatterInterface
 {
     /**
-     * Describes a date, as `Monday, January 15, 2024`.
+     * Describes a day, or the day that a date shows in its own zone, as
+     * `Monday, January 15, 2024`.
      *
-     * @param DateTimeInterface|string $date The date.
+     * @param Day|DateTimeInterface|string $date The day or the date.
      * @param bool $includeWeekday Whether the day of the week is included.
      */
     public function formatDate(
-        DateTimeInterface|string $date,
+        Day|DateTimeInterface|string $date,
         bool $includeWeekday = true
     ): TranslatableMessageInterface;
 

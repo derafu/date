@@ -157,10 +157,31 @@ final readonly class Month implements JsonSerializable, Stringable
     }
 
     /**
-     * Tells if a date is in the month.
+     * Gives the first day of the month.
      */
-    public function contains(DateTimeInterface $date): bool
+    public function getFirstDay(): Day
     {
+        return Day::of($this->year, $this->month, 1);
+    }
+
+    /**
+     * Gives the last day of the month.
+     */
+    public function getLastDay(): Day
+    {
+        return Day::of($this->year, $this->month, $this->getDays());
+    }
+
+    /**
+     * Tells if a day, or the day that a date shows in its own zone, is in the
+     * month.
+     */
+    public function contains(Day|DateTimeInterface $date): bool
+    {
+        if ($date instanceof Day) {
+            return $date->getYear() === $this->year && $date->getMonth() === $this->month;
+        }
+
         return (int) $date->format('Y') === $this->year
             && (int) $date->format('n') === $this->month
         ;

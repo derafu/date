@@ -23,6 +23,7 @@ use Derafu\Date\Service\Notation\AbstractNotation;
 use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Support\WallTime;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\WorkCalendar;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -42,6 +43,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(AbstractMomentNotation::class)]
 #[UsesClass(WallTime::class)]
 #[UsesClass(Weekday::class)]
+#[UsesClass(Day::class)]
 class WorkCalendarTest extends TestCase
 {
     #[Test]
@@ -507,5 +509,44 @@ class WorkCalendarTest extends TestCase
                 $this->assertStringContainsString('is out of the years 1 to 9999', $e->getMessage());
             }
         }
+    }
+
+    #[Test]
+    public function shouldWorkWithDaysWhateverTheZoneOfTheCalendarIs(): void
+    {
+        // September 18 and 19, 2026 are holidays in Chile: a Friday and a Saturday.
+        foreach (['Pacific/Honolulu', 'America/Santiago', 'Asia/Tokyo'] as $zone) {
+            $calendar = new WorkCalendar([Day::of(2026, 9, 18), '2026-09-19'], context: $this->context($zone));
+
+            $this->assertSame(['2026-09-18', '2026-09-19'], $calendar->getHolidays(), $zone);
+            $this->assertTrue($calendar->isHoliday(Day::of(2026, 9, 18)), $zone);
+            $this->assertFalse($calendar->isHoliday(Day::of(2026, 9, 17)), $zone);
+            $this->assertFalse($calendar->isWorkingDay(Day::of(2026, 9, 18)), $zone);
+            $this->assertTrue($calendar->isWorkingDay(Day::of(2026, 9, 17)), $zone);
+            $this->assertSame(13, $calendar->getWorkingDayNumber(Day::of(2026, 9, 17)), $zone);
+            $this->assertNull($calendar->getWorkingDayNumber(Day::of(2026, 9, 18)), $zone);
+            $this->assertTrue($calendar->isLastWorkingDay(Day::of(2026, 9, 30)), $zone);
+            $this->assertFalse($calendar->isLastWorkingDay(Day::of(2026, 9, 29)), $zone);
+            $this->assertSame(2, $calendar->countWorkingDays(Day::of(2026, 9, 17), Day::of(2026, 9, 21)), $zone);
+        }
+    }
+
+    #[Test]
+    public function shouldMoveADayByWorkingDaysGivingADay(): void
+    {
+        $calendar = new WorkCalendar([Day::of(2026, 9, 18), Day::of(2026, 9, 19)], context: $this->context('Asia/Tokyo'));
+
+        $next = $calendar->addWorkingDays(Day::of(2026, 9, 17), 1);
+        $this->assertInstanceOf(Day::class, $next);
+        $this->assertSame('2026-09-21', (string) $next);
+        $previous = $calendar->subtractWorkingDays(Day::of(2026, 9, 21), 1);
+        $this->assertInstanceOf(Day::class, $previous);
+        $this->assertSame('2026-09-17', (string) $previous);
+        $this->assertSame('2026-09-21', (string) $calendar->subtractWorkingDays(Day::of(2026, 9, 17), -1));
+        // A date keeps being a date, with its time and its zone.
+        $this->assertSame(
+            '2026-09-21T10:30:00-03:00',
+            $calendar->addWorkingDays(new DateTimeImmutable('2026-09-17T10:30:00-03:00'), 1)->format('c')
+        );
     }
 }

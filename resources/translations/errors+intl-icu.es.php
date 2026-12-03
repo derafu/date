@@ -43,6 +43,10 @@ return [
         'La fecha {date} no existe en la zona horaria {zone}.',
     'Invalid time unit: {unit}.' =>
         'La unidad de tiempo {unit} no es válida.',
+    'Invalid day: {year}-{month}-{day}.' =>
+        'El día {year}-{month}-{day} no es válido.',
+    'Invalid day text: {day}.' =>
+        'El texto {day} no es un día, debe escribirse AAAA-MM-DD.',
     'Invalid month: {year}-{month}.' =>
         'El mes {year}-{month} no es válido.',
     'The month {month} cannot be written as a number AAAAMM: its year has less than four digits.' =>

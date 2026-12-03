@@ -21,6 +21,7 @@ use Derafu\Date\Enum\Weekday;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
 use Derafu\Date\Service\Notation\FormatNotation;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 
@@ -65,7 +66,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function age(DateTimeInterface|string $birth): int
+    public function age(Day|DateTimeInterface|string $birth): int
     {
         // The age counts the days of the calendar: a person is a year older on the
         // day of the birthday, at any time of it.
@@ -78,8 +79,8 @@ final class DateCalculator implements DateCalculatorInterface
      * {@inheritDoc}
      */
     public function daysBetween(
-        DateTimeInterface|string $from,
-        DateTimeInterface|string|null $to = null
+        Day|DateTimeInterface|string $from,
+        Day|DateTimeInterface|string|null $to = null
     ): int {
         // The days of the calendar, as the days that the dates show: a day that the
         // zone starts at 01:00 is a day like the others.
@@ -105,8 +106,8 @@ final class DateCalculator implements DateCalculatorInterface
      * {@inheritDoc}
      */
     public function countMatchingDays(
-        DateTimeInterface|string $from,
-        DateTimeInterface|string $to,
+        Day|DateTimeInterface|string $from,
+        Day|DateTimeInterface|string $to,
         array $days,
         bool $excludeWeekend = false
     ): int {
@@ -131,7 +132,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function firstDayOfWeek(DateTimeInterface|string|null $date = null): DateTimeImmutable
+    public function firstDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable
     {
         return $this->startOf($this->day($date)->modify('monday this week'));
     }
@@ -139,7 +140,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function lastDayOfWeek(DateTimeInterface|string|null $date = null): DateTimeImmutable
+    public function lastDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable
     {
         return $this->endOf($this->day($date)->modify('sunday this week'));
     }
@@ -147,7 +148,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function startOfDay(DateTimeInterface|string $date): DateTimeImmutable
+    public function startOfDay(Day|DateTimeInterface|string $date): DateTimeImmutable
     {
         return $this->startOf($this->day($date));
     }
@@ -155,7 +156,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function endOfDay(DateTimeInterface|string $date): DateTimeImmutable
+    public function endOfDay(Day|DateTimeInterface|string $date): DateTimeImmutable
     {
         return $this->endOf($this->day($date));
     }
@@ -189,6 +190,14 @@ final class DateCalculator implements DateCalculatorInterface
     public function currentMonth(): Month
     {
         return Month::fromDate($this->context->now());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function today(): Day
+    {
+        return Day::fromDate($this->context->now());
     }
 
     /**
@@ -240,12 +249,16 @@ final class DateCalculator implements DateCalculatorInterface
     }
 
     /**
-     * Gives the day of a date, a text or the current moment, as the start of
-     * that day in UTC: a day of the calendar that can be moved without the
-     * changes of time of a zone.
+     * Gives a day, or the day of a date, a text or the current moment, as the
+     * start of that day in UTC: a day of the calendar that can be moved without
+     * the changes of time of a zone.
      */
-    private function day(DateTimeInterface|string|null $date): DateTimeImmutable
+    private function day(Day|DateTimeInterface|string|null $date): DateTimeImmutable
     {
+        if ($date instanceof Day) {
+            return $this->utc($date->toString());
+        }
+
         $date = $date === null ? $this->context->now() : $this->parser->ensure($date);
 
         return $this->utc($date->format('Y-m-d'));

@@ -22,6 +22,7 @@ use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Support\WallTime;
 use Derafu\Date\Translation\DateTranslationResourceProvider;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\TestsDate\Fixture\DefaultZone;
 use Derafu\Translation\Contract\TranslatableMessageInterface;
@@ -41,6 +42,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[UsesClass(FixedClock::class)]
 #[UsesClass(SystemClock::class)]
 #[UsesClass(WallTime::class)]
+#[UsesClass(Day::class)]
 class DateFormatterTest extends TestCase
 {
     private DateFormatter $formatter;
@@ -296,5 +298,18 @@ class DateFormatterTest extends TestCase
         $this->assertSame('hace 6 días', $this->inSpanish($this->formatter->formatElapsed('2024-01-09 12:00:00')));
         $this->assertSame('hace 1 semana', $this->inSpanish($this->formatter->formatElapsed('2024-01-08 12:00:00')));
         $this->assertSame('hace 1 semana, 1 día', $this->inSpanish($this->formatter->formatElapsed('2024-01-07 12:00:00')));
+    }
+
+    #[Test]
+    public function shouldDescribeADayWhateverTheZones(): void
+    {
+        $formatter = $this->formatter('Pacific/Honolulu', '2026-12-03T02:16:00Z');
+
+        foreach (DefaultZone::ALL as $zone) {
+            DefaultZone::run($zone, function () use ($formatter, $zone): void {
+                $this->assertSame('Miércoles, 2 de Diciembre del 2026', $this->inSpanish($formatter->formatDate(Day::of(2026, 12, 2))), $zone);
+                $this->assertSame('December 2, 2026', (string) $formatter->formatDate(Day::of(2026, 12, 2), false), $zone);
+            });
+        }
     }
 }

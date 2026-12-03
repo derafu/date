@@ -30,8 +30,9 @@ use Derafu\Date\Service\Notation\FormatNotation;
  * bring them: whoever uses the calendar gives them. It does not change: the
  * `with*()` methods give another calendar.
  *
- * A date is the day that it shows in its own time zone, and a text without a
- * zone is read in the zone of the context of the calendar.
+ * A `Day` is that day, a date is the day that it shows in its own time zone,
+ * and a text without a zone is read in the zone of the context of the
+ * calendar.
  */
 final readonly class WorkCalendar
 {
@@ -70,7 +71,7 @@ final readonly class WorkCalendar
     private FormatNotation $day;
 
     /**
-     * @param iterable<DateTimeInterface|string> $holidays The holidays. A text
+     * @param iterable<Day|DateTimeInterface|string> $holidays The holidays. A text
      * must be a date written as `Y-m-d`.
      * @param list<Weekday> $weekend Days of the week that are not working days.
      * @param DateContext|null $context Time zone to read the texts in and to
@@ -93,8 +94,8 @@ final readonly class WorkCalendar
 
         $set = [];
         foreach ($holidays as $holiday) {
-            $date = $holiday instanceof DateTimeInterface
-                ? $holiday
+            $date = $holiday instanceof Day || $holiday instanceof DateTimeInterface
+                ? $this->ensure($holiday)
                 : $this->day->parse($holiday, $this->context)
             ;
             $set[$date->format('Y-m-d')] = true;
@@ -108,7 +109,7 @@ final readonly class WorkCalendar
     /**
      * Gives a calendar with the same weekend and other holidays.
      *
-     * @param iterable<DateTimeInterface|string> $holidays The holidays.
+     * @param iterable<Day|DateTimeInterface|string> $holidays The holidays.
      */
     public function withHolidays(iterable $holidays): self
     {
@@ -148,51 +149,61 @@ final readonly class WorkCalendar
     /**
      * Tells if a date is a holiday.
      */
-    public function isHoliday(DateTimeInterface|string $date): bool
+    public function isHoliday(Day|DateTimeInterface|string $date): bool
     {
-        return isset($this->holidays[$this->parser->ensure($date)->format('Y-m-d')]);
+        return isset($this->holidays[$this->ensure($date)->format('Y-m-d')]);
     }
 
     /**
      * Tells if a date is a working day: it is not weekend and it is not a
      * holiday.
      */
-    public function isWorkingDay(DateTimeInterface|string $date): bool
+    public function isWorkingDay(Day|DateTimeInterface|string $date): bool
     {
-        return $this->isWorking($this->parser->ensure($date));
+        return $this->isWorking($this->ensure($date));
     }
 
     /**
      * Gives the date that is some working days after a date (before, if the
-     * number is negative). The time and the zone of the date are kept.
+     * number is negative): a `Day` for a `Day`, and for a date, one with its
+     * time and its zone.
      *
      * The time is kept as a clock shows it: if the zone skips that time on the
      * day of the result, it is the hour after it.
+     *
+     * @return ($date is Day ? Day : DateTimeImmutable)
      */
-    public function addWorkingDays(DateTimeInterface|string $date, int $days): DateTimeImmutable
+    public function addWorkingDays(Day|DateTimeInterface|string $date, int $days): Day|DateTimeImmutable
     {
-        return $this->moveWorkingDays($this->parser->ensure($date), $days, 1);
+        $moved = $this->moveWorkingDays($this->ensure($date), $days, 1);
+
+        return $date instanceof Day ? Day::fromDate($moved) : $moved;
     }
 
     /**
      * Gives the date that is some working days before a date (after, if the
-     * number is negative). The time and the zone of the date are kept.
+     * number is negative): a `Day` for a `Day`, and for a date, one with its
+     * time and its zone.
      *
      * The time is kept as a clock shows it: if the zone skips that time on the
      * day of the result, it is the hour after it.
+     *
+     * @return ($date is Day ? Day : DateTimeImmutable)
      */
-    public function subtractWorkingDays(DateTimeInterface|string $date, int $days): DateTimeImmutable
+    public function subtractWorkingDays(Day|DateTimeInterface|string $date, int $days): Day|DateTimeImmutable
     {
-        return $this->moveWorkingDays($this->parser->ensure($date), $days, -1);
+        $moved = $this->moveWorkingDays($this->ensure($date), $days, -1);
+
+        return $date instanceof Day ? Day::fromDate($moved) : $moved;
     }
 
     /**
      * Gives the number that a working day has in its month (the first working
      * day is 1), or `null` if the date is not a working day.
      */
-    public function getWorkingDayNumber(DateTimeInterface|string $date): ?int
+    public function getWorkingDayNumber(Day|DateTimeInterface|string $date): ?int
     {
-        $date = $this->parser->ensure($date);
+        $date = $this->ensure($date);
         if (!$this->isWorking($date)) {
             return null;
         }
@@ -241,9 +252,9 @@ final readonly class WorkCalendar
     /**
      * Tells if a date is the last working day of its month.
      */
-    public function isLastWorkingDay(DateTimeInterface|string $date): bool
+    public function isLastWorkingDay(Day|DateTimeInterface|string $date): bool
     {
-        $date = $this->parser->ensure($date);
+        $date = $this->ensure($date);
         if (!$this->isWorking($date)) {
             return false;
         }
@@ -262,11 +273,11 @@ final readonly class WorkCalendar
      * Counts the working days from a date to another one, both included.
      */
     public function countWorkingDays(
-        DateTimeInterface|string $from,
-        DateTimeInterface|string $to
+        Day|DateTimeInterface|string $from,
+        Day|DateTimeInterface|string $to
     ): int {
-        $current = $this->utc($this->parser->ensure($from));
-        $last = $this->utc($this->parser->ensure($to));
+        $current = $this->utc($this->ensure($from));
+        $last = $this->utc($this->ensure($to));
 
         // The days are dates in UTC, so they compare as moments, also after the year 9999.
         $count = 0;
@@ -278,6 +289,19 @@ final readonly class WorkCalendar
         }
 
         return $count;
+    }
+
+    /**
+     * Gives the start in UTC of a `Day`, the same date for a date, or the date
+     * that a text says in the zone of the calendar.
+     */
+    private function ensure(Day|DateTimeInterface|string $date): DateTimeImmutable
+    {
+        if ($date instanceof Day) {
+            return new DateTimeImmutable($date->toString(), new DateTimeZone('UTC'));
+        }
+
+        return $this->parser->ensure($date);
     }
 
     /**

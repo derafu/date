@@ -91,18 +91,19 @@ final readonly class Period implements JsonSerializable, Stringable
     /**
      * Creates a period from its first day to its last day.
      *
-     * A date gives the day that it shows in its own time zone. A text must be a
+     * A `Day` is that day, and a date gives the day that it shows in its own
+     * time zone. A text must be a
      * date written as `Y-m-d`: a text with a time, or a relative one
      * (`tomorrow`), is not a day of the calendar, and `DateParser` reads it.
      *
-     * @param DateTimeInterface|string $start First day.
-     * @param DateTimeInterface|string $end Last day.
+     * @param Day|DateTimeInterface|string $start First day.
+     * @param Day|DateTimeInterface|string $end Last day.
      * @throws InvalidDateException If a text is not a date written as `Y-m-d`.
      * @throws InvalidPeriodException If the end is before the start.
      */
     public static function between(
-        DateTimeInterface|string $start,
-        DateTimeInterface|string $end
+        Day|DateTimeInterface|string $start,
+        Day|DateTimeInterface|string $end
     ): self {
         return new self(self::dayOf($start), self::dayOf($end));
     }
@@ -303,6 +304,22 @@ final readonly class Period implements JsonSerializable, Stringable
     }
 
     /**
+     * Gives the first day of the period.
+     */
+    public function getStartDay(): Day
+    {
+        return Day::fromDate($this->start);
+    }
+
+    /**
+     * Gives the last day of the period.
+     */
+    public function getEndDay(): Day
+    {
+        return Day::fromDate($this->end);
+    }
+
+    /**
      * Gives the number of days of the period.
      */
     public function getDays(): int
@@ -311,10 +328,15 @@ final readonly class Period implements JsonSerializable, Stringable
     }
 
     /**
-     * Tells if a date, or a whole period, is inside this period.
+     * Tells if a day, the day of a date or a whole period is inside this
+     * period.
      */
-    public function contains(DateTimeInterface|self $other): bool
+    public function contains(Day|DateTimeInterface|self $other): bool
     {
+        if ($other instanceof Day) {
+            $other = self::utc($other->toString());
+        }
+
         if ($other instanceof self) {
             return self::key($other->start) >= self::key($this->start)
                 && self::key($other->end) <= self::key($this->end)
@@ -675,9 +697,11 @@ final readonly class Period implements JsonSerializable, Stringable
      *
      * @throws InvalidDateException If the text is not a date written as `Y-m-d`.
      */
-    private static function dayOf(DateTimeInterface|string $date): string
+    private static function dayOf(Day|DateTimeInterface|string $date): string
     {
-        if ($date instanceof DateTimeInterface) {
+        if ($date instanceof Day) {
+            $day = $date->toString();
+        } elseif ($date instanceof DateTimeInterface) {
             $day = self::key($date);
         } elseif (self::isExactDay($date)) {
             $day = $date;

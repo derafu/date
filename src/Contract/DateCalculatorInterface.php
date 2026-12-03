@@ -16,6 +16,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Derafu\Date\Exception\InvalidDateException;
 use Derafu\Date\Exception\SkippedDateException;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 
@@ -25,7 +26,7 @@ use Derafu\Date\ValueObject\Period;
  *
  * What depends on the current date takes it from the clock, and what reads a
  * text without a zone reads it in the zone, both of the context of the
- * calculator.
+ * calculator. A `Day` is that day of the calendar, in any zone.
  */
 interface DateCalculatorInterface
 {
@@ -37,9 +38,9 @@ interface DateCalculatorInterface
      * in its own zone, and today is the day that the clock shows in the zone of the
      * context.
      *
-     * @param DateTimeInterface|string $birth The date of birth.
+     * @param Day|DateTimeInterface|string $birth The day or the date of birth.
      */
-    public function age(DateTimeInterface|string $birth): int;
+    public function age(Day|DateTimeInterface|string $birth): int;
 
     /**
      * Counts the days of the calendar from the day of a date to the day of another
@@ -49,12 +50,12 @@ interface DateCalculatorInterface
      * starts at 01:00 because the clocks go forward at midnight, or that has 23
      * or 25 hours, is a day like the others.
      *
-     * @param DateTimeInterface|string $from Start.
-     * @param DateTimeInterface|string|null $to End, or `null` for the day of the clock.
+     * @param Day|DateTimeInterface|string $from Start.
+     * @param Day|DateTimeInterface|string|null $to End, or `null` for the day of the clock.
      */
     public function daysBetween(
-        DateTimeInterface|string $from,
-        DateTimeInterface|string|null $to = null
+        Day|DateTimeInterface|string $from,
+        Day|DateTimeInterface|string|null $to = null
     ): int;
 
     /**
@@ -74,14 +75,14 @@ interface DateCalculatorInterface
     /**
      * Counts how many days of a range are in a list of dates.
      *
-     * @param DateTimeInterface|string $from First day of the range.
-     * @param DateTimeInterface|string $to Last day of the range.
+     * @param Day|DateTimeInterface|string $from First day of the range.
+     * @param Day|DateTimeInterface|string $to Last day of the range.
      * @param list<string> $days Dates (`Y-m-d`) that are counted if they are in the range.
      * @param bool $excludeWeekend Whether the Saturdays and the Sundays are not counted.
      */
     public function countMatchingDays(
-        DateTimeInterface|string $from,
-        DateTimeInterface|string $to,
+        Day|DateTimeInterface|string $from,
+        Day|DateTimeInterface|string $to,
         array $days,
         bool $excludeWeekend = false
     ): int;
@@ -90,17 +91,17 @@ interface DateCalculatorInterface
      * Gives the first instant of the week of a date: the start of its Monday,
      * in the zone of the context.
      *
-     * @param DateTimeInterface|string|null $date The date, or `null` for the current moment.
+     * @param Day|DateTimeInterface|string|null $date The day or the date, or `null` for the current moment.
      */
-    public function firstDayOfWeek(DateTimeInterface|string|null $date = null): DateTimeImmutable;
+    public function firstDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable;
 
     /**
      * Gives the last instant of the week of a date: the end of its Sunday, in
      * the zone of the context.
      *
-     * @param DateTimeInterface|string|null $date The date, or `null` for the current moment.
+     * @param Day|DateTimeInterface|string|null $date The day or the date, or `null` for the current moment.
      */
-    public function lastDayOfWeek(DateTimeInterface|string|null $date = null): DateTimeImmutable;
+    public function lastDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable;
 
     /**
      * Gives a list of years, from the most recent to the oldest.
@@ -118,27 +119,33 @@ interface DateCalculatorInterface
     public function currentMonth(): Month;
 
     /**
+     * Gives the current day, the one that the clock shows in the zone of the
+     * context.
+     */
+    public function today(): Day;
+
+    /**
      * Gives the first instant of the day of a date, in the zone of the context.
      *
-     * The day is the one that the date shows in its own zone, or the one that a
-     * text says in the zone of the context. It is the midnight, except when the
+     * The day is a `Day`, the one that a date shows in its own zone, or the one
+     * that a text says in the zone of the context. It is the midnight, except when the
      * zone has no midnight on that day: then it is the first hour that the day
      * has.
      *
-     * @param DateTimeInterface|string $date The date.
+     * @param Day|DateTimeInterface|string $date The day or the date.
      * @throws SkippedDateException If the day does not exist in the zone.
      */
-    public function startOfDay(DateTimeInterface|string $date): DateTimeImmutable;
+    public function startOfDay(Day|DateTimeInterface|string $date): DateTimeImmutable;
 
     /**
      * Gives the last instant of the day of a date, in the zone of the context:
      * the one before the first instant of the next day (`23:59:59.999999`,
      * except on a day that the clocks change on).
      *
-     * @param DateTimeInterface|string $date The date, as in `startOfDay()`.
+     * @param Day|DateTimeInterface|string $date The day or the date, as in `startOfDay()`.
      * @throws SkippedDateException If the day does not exist in the zone.
      */
-    public function endOfDay(DateTimeInterface|string $date): DateTimeImmutable;
+    public function endOfDay(Day|DateTimeInterface|string $date): DateTimeImmutable;
 
     /**
      * Gives the first day of a month, at the start of the day.

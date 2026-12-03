@@ -12,9 +12,12 @@ declare(strict_types=1);
 
 namespace Derafu\Date\Service;
 
+use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use Derafu\Date\Contract\DateFormatterInterface;
 use Derafu\Date\Contract\DateParserInterface;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Translation\Contract\TranslatableMessageInterface;
 use Derafu\Translation\TranslatableList;
@@ -55,10 +58,12 @@ final class DateFormatter implements DateFormatterInterface
      * {@inheritDoc}
      */
     public function formatDate(
-        DateTimeInterface|string $date,
+        Day|DateTimeInterface|string $date,
         bool $includeWeekday = true
     ): TranslatableMessageInterface {
-        $date = $this->parser->ensure($date);
+        $date = $date instanceof Day
+            ? new DateTimeImmutable($date->toString(), new DateTimeZone('UTC'))
+            : $this->parser->ensure($date);
         $parameters = [
             'month' => $this->month((int) $date->format('n')),
             'day' => (int) $date->format('j'),

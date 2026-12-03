@@ -22,6 +22,7 @@ use Derafu\Date\Service\Notation\AbstractMomentNotation;
 use Derafu\Date\Service\Notation\AbstractNotation;
 use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Support\WallTime;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -39,6 +40,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(AbstractMomentNotation::class)]
 #[UsesClass(DateContext::class)]
 #[UsesClass(WallTime::class)]
+#[UsesClass(Day::class)]
 class PeriodTest extends TestCase
 {
     #[Test]
@@ -679,5 +681,42 @@ class PeriodTest extends TestCase
         $this->assertSame(3_652_059, Period::between('0001-01-01', '9999-12-31')->getDays());
         $this->assertSame(366, Period::year(9996)->getDays());
         $this->assertSame(365, Period::year(1)->getDays());
+    }
+
+    #[Test]
+    public function shouldCreateAPeriodBetweenDays(): void
+    {
+        $this->assertSame('2026-12-15/2027-01-14', (string) Period::between(Day::of(2026, 12, 15), Day::of(2027, 1, 14)));
+        $this->assertSame('2026-12-15/2027-01-14', (string) Period::between(Day::of(2026, 12, 15), '2027-01-14'));
+        $this->assertSame('0001-01-01/9999-12-31', (string) Period::between(Day::of(1, 1, 1), Day::of(9999, 12, 31)));
+    }
+
+    #[Test]
+    public function shouldRefuseAPeriodWhoseLastDayIsBeforeItsFirstDay(): void
+    {
+        $this->expectException(InvalidPeriodException::class);
+
+        Period::between(Day::of(2027, 1, 14), Day::of(2026, 12, 15));
+    }
+
+    #[Test]
+    public function shouldGiveItsFirstAndItsLastDay(): void
+    {
+        $period = Period::quarter(2028, 1);
+
+        $this->assertSame('2028-01-01', (string) $period->getStartDay());
+        $this->assertSame('2028-03-31', (string) $period->getEndDay());
+        $this->assertSame('9999-12-31', (string) Period::year(9999)->getEndDay());
+    }
+
+    #[Test]
+    public function shouldTellIfADayIsInThePeriod(): void
+    {
+        $period = Period::between('2026-12-15', '2027-01-14');
+
+        $this->assertFalse($period->contains(Day::of(2026, 12, 14)));
+        $this->assertTrue($period->contains(Day::of(2026, 12, 15)));
+        $this->assertTrue($period->contains(Day::of(2027, 1, 14)));
+        $this->assertFalse($period->contains(Day::of(2027, 1, 15)));
     }
 }

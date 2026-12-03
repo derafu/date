@@ -20,6 +20,7 @@ use Derafu\Date\Service\DateParser;
 use Derafu\Date\Service\FixedClock;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Support\WallTime;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,6 +37,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(SystemClock::class)]
 #[UsesClass(DateUnit::class)]
 #[UsesClass(WallTime::class)]
+#[UsesClass(Day::class)]
 class MonthTest extends TestCase
 {
     #[Test]
@@ -369,5 +371,40 @@ class MonthTest extends TestCase
         $this->assertNull(Month::tryFromInt(1000000));
         $this->assertNull(Month::tryFromInt(100000));
         $this->assertNull(Month::tryFromInt(999999));
+    }
+
+    /**
+     * @return array<string, array{int, int, string, string}>
+     */
+    public static function provideFirstAndLastDays(): array
+    {
+        return [
+            'a month of 31 days' => [2026, 12, '2026-12-01', '2026-12-31'],
+            'a month of 30 days' => [2026, 11, '2026-11-01', '2026-11-30'],
+            'February of a common year' => [2027, 2, '2027-02-01', '2027-02-28'],
+            'February of a leap year' => [2028, 2, '2028-02-01', '2028-02-29'],
+            'the first month of the years' => [1, 1, '0001-01-01', '0001-01-31'],
+            'the last month of the years' => [9999, 12, '9999-12-01', '9999-12-31'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideFirstAndLastDays')]
+    public function shouldGiveItsFirstAndItsLastDay(int $year, int $month, string $first, string $last): void
+    {
+        $this->assertSame($first, (string) Month::of($year, $month)->getFirstDay());
+        $this->assertSame($last, (string) Month::of($year, $month)->getLastDay());
+    }
+
+    #[Test]
+    public function shouldTellIfADayIsInTheMonth(): void
+    {
+        $month = Month::of(2028, 2);
+
+        $this->assertTrue($month->contains(Day::of(2028, 2, 1)));
+        $this->assertTrue($month->contains(Day::of(2028, 2, 29)));
+        $this->assertFalse($month->contains(Day::of(2028, 1, 31)));
+        $this->assertFalse($month->contains(Day::of(2028, 3, 1)));
+        $this->assertFalse($month->contains(Day::of(2027, 2, 1)));
     }
 }

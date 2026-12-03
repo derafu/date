@@ -28,6 +28,7 @@ use Derafu\Date\Service\Notation\AbstractNotation;
 use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Support\WallTime;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\TestsDate\Fixture\DefaultZone;
@@ -42,6 +43,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(DateContext::class)]
 #[UsesClass(FixedClock::class)]
 #[UsesClass(SystemClock::class)]
+#[UsesClass(Day::class)]
 #[UsesClass(Month::class)]
 #[UsesClass(Period::class)]
 #[UsesClass(FormatNotation::class)]
@@ -856,5 +858,71 @@ class DateCalculatorTest extends TestCase
             '2026-11-07T00:00:00-03:00',
             $this->calculator('America/Santiago')->end($period)->format('c')
         );
+    }
+
+    #[Test]
+    public function shouldGiveTodayAsTheDayThatTheClockShowsInTheZoneOfTheCalculator(): void
+    {
+        // The same moment is December 2 in Honolulu and in Santiago, and December 3
+        // in UTC and in Tokyo.
+        $today = [];
+        foreach (['Pacific/Honolulu', 'America/Santiago', 'UTC', 'Asia/Tokyo'] as $zone) {
+            $today[$zone] = (string) $this->calculator($zone, '2026-12-03T02:16:00Z')->today();
+        }
+
+        $this->assertSame([
+            'Pacific/Honolulu' => '2026-12-02',
+            'America/Santiago' => '2026-12-02',
+            'UTC' => '2026-12-03',
+            'Asia/Tokyo' => '2026-12-03',
+        ], $today);
+    }
+
+    #[Test]
+    public function shouldTakeADayAsThatDayOfTheCalendarWhateverTheDefaultZoneOfPhpIs(): void
+    {
+        $results = [];
+        foreach (DefaultZone::ALL as $zone) {
+            $results[$zone] = DefaultZone::run($zone, function (): array {
+                $calculator = $this->calculator('Pacific/Honolulu', '2026-12-03T02:16:00Z');
+
+                return [
+                    $calculator->age(Day::of(2006, 12, 2)),
+                    $calculator->age(Day::of(2006, 12, 3)),
+                    $calculator->daysBetween(Day::of(2026, 11, 30), Day::of(2026, 12, 25)),
+                    $calculator->daysBetween(Day::of(2026, 11, 30)),
+                    $calculator->countMatchingDays(Day::of(2026, 12, 1), Day::of(2026, 12, 31), ['2026-12-08', '2026-12-25', '2027-01-01']),
+                    $calculator->firstDayOfWeek(Day::of(2026, 12, 3))->format('c'),
+                    $calculator->lastDayOfWeek(Day::of(2026, 12, 3))->format('Y-m-d\TH:i:s.uP'),
+                    $calculator->startOfDay(Day::of(2026, 12, 2))->format('c'),
+                    // The last instant of the day that a user in Honolulu chose, in UTC.
+                    $calculator->endOfDay(Day::of(2026, 12, 2))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
+                ];
+            });
+        }
+
+        foreach (DefaultZone::ALL as $zone) {
+            $this->assertSame([
+                20,
+                19,
+                25,
+                2,
+                2,
+                '2026-11-30T00:00:00-10:00',
+                '2026-12-06T23:59:59.999999-10:00',
+                '2026-12-02T00:00:00-10:00',
+                '2026-12-03T09:59:59.999999+00:00',
+            ], $results[$zone], $zone);
+        }
+    }
+
+    #[Test]
+    public function shouldGiveTheInstantsOfADayThatHasNoMidnightInTheZone(): void
+    {
+        // Santiago skips from 00:00 to 01:00 on September 6, 2026.
+        $calculator = $this->calculator('America/Santiago');
+
+        $this->assertSame('2026-09-06T01:00:00-03:00', $calculator->startOfDay(Day::of(2026, 9, 6))->format('c'));
+        $this->assertSame('2026-09-05T23:59:59.999999-04:00', $calculator->endOfDay(Day::of(2026, 9, 5))->format('Y-m-d\TH:i:s.uP'));
     }
 }
