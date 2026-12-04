@@ -66,7 +66,7 @@ final readonly class WorkCalendar
     private DateParserInterface $parser;
 
     /**
-     * Reads the days that the calendar gives as dates.
+     * Reads the holidays that are given as texts.
      */
     private FormatNotation $day;
 
@@ -127,13 +127,13 @@ final readonly class WorkCalendar
     }
 
     /**
-     * Gives the holidays, as dates written as `Y-m-d`.
+     * Gives the holidays, in order.
      *
-     * @return list<string>
+     * @return list<Day>
      */
     public function getHolidays(): array
     {
-        return array_keys($this->holidays);
+        return array_map(static fn (string $day): Day => Day::fromString($day), array_keys($this->holidays));
     }
 
     /**
@@ -223,12 +223,11 @@ final readonly class WorkCalendar
 
     /**
      * Gives the working day of a month with a number (the first working day is
-     * 1) at the start of the day, in the zone of the calendar, or `null` if the
-     * month does not have so many.
+     * 1), or `null` if the month does not have so many.
      *
      * @throws InvalidDateException If the number is less than 1.
      */
-    public function getNthWorkingDay(Month $month, int $number): ?DateTimeImmutable
+    public function getNthWorkingDay(Month $month, int $number): ?Day
     {
         if ($number < 1) {
             throw new InvalidDateException([
@@ -241,7 +240,7 @@ final readonly class WorkCalendar
         $current = new DateTimeImmutable($month->toString() . '-01', new DateTimeZone('UTC'));
         while ($month->contains($current)) {
             if ($this->isWorking($current) && ++$count === $number) {
-                return $this->day->parse($current->format('Y-m-d'), $this->context);
+                return Day::fromDate($current);
             }
             $current = $current->modify('+1 day');
         }

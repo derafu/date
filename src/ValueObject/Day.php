@@ -31,9 +31,23 @@ use Stringable;
  * A day is a part of the calendar and it has no time zone: the date of a
  * document, a holiday, a birthday. The instant that it starts or ends in a zone
  * is given by `DateCalculator`.
+ *
+ * Two days also compare with the operators of PHP (`<`, `==`) and with
+ * `sort()`, as days of the calendar.
  */
 final readonly class Day implements JsonSerializable, Stringable
 {
+    /**
+     * Letters of the formats of PHP that write a time or a time zone: a day has
+     * neither.
+     */
+    private const string TIME_LETTERS = 'aABgGhHisuveIOPpTZcrU';
+
+    /**
+     * PHP compares two objects of the same class by their properties, in the
+     * order in which they are declared: the year, the month and the day are
+     * that order, so the operators compare the days as the calendar does.
+     */
     private function __construct(
         private int $year,
         private int $month,
@@ -92,7 +106,7 @@ final readonly class Day implements JsonSerializable, Stringable
 
     /**
      * Gives the current day, the one that the moment of the clock shows in its
-     * own time zone. `DateCalculator::today()` gives it in the zone of a
+     * own time zone. `DateCalculator::currentDay()` gives it in the zone of a
      * context.
      *
      * @param ClockInterface|null $clock Gives the current date, or `null` for
@@ -202,6 +216,31 @@ final readonly class Day implements JsonSerializable, Stringable
     public function toString(): string
     {
         return sprintf('%04d-%02d-%02d', $this->year, $this->month, $this->day);
+    }
+
+    /**
+     * Writes the day in a format of PHP, as `DateTimeInterface::format()` does
+     * (`d/m/Y` gives `02/12/2026`). A character after a backslash is written as
+     * it is.
+     *
+     * @throws InvalidDateException If the format writes a time or a time zone,
+     * which a day does not have.
+     */
+    public function format(string $format): string
+    {
+        $length = strlen($format);
+        for ($i = 0; $i < $length; $i++) {
+            if ($format[$i] === '\\') {
+                $i++;
+            } elseif (str_contains(self::TIME_LETTERS, $format[$i])) {
+                throw new InvalidDateException([
+                    'The format {format} writes a time or a time zone, which a day does not have.',
+                    'format' => $format,
+                ]);
+            }
+        }
+
+        return $this->utc()->format($format);
     }
 
     /**

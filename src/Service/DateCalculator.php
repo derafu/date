@@ -113,7 +113,10 @@ final class DateCalculator implements DateCalculatorInterface
     ): int {
         $current = $this->day($from);
         $last = $this->day($to);
-        $wanted = array_flip($days);
+        $wanted = array_flip(array_map(
+            static fn (Day|string $day): string => $day instanceof Day ? $day->toString() : $day,
+            $days
+        ));
 
         // The days are dates in UTC, so they compare as moments: the text of a day after
         // the year 9999 compares before the text of the last day of that year.
@@ -132,7 +135,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function firstDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable
+    public function startOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable
     {
         return $this->startOf($this->day($date)->modify('monday this week'));
     }
@@ -140,7 +143,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function lastDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable
+    public function endOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable
     {
         return $this->endOf($this->day($date)->modify('sunday this week'));
     }
@@ -195,7 +198,7 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function today(): Day
+    public function currentDay(): Day
     {
         return Day::fromDate($this->context->now());
     }
@@ -203,17 +206,9 @@ final class DateCalculator implements DateCalculatorInterface
     /**
      * {@inheritDoc}
      */
-    public function firstDay(Month $month): DateTimeImmutable
+    public function startOfMonth(Month $month): DateTimeImmutable
     {
-        return $this->startOf($this->utc($month->toString() . '-01'));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function lastDay(Month $month): DateTimeImmutable
-    {
-        return $this->startOf($this->utc($this->lastDayOf($month)));
+        return $this->startOf($this->day($month->getFirstDay()));
     }
 
     /**
@@ -221,23 +216,15 @@ final class DateCalculator implements DateCalculatorInterface
      */
     public function endOfMonth(Month $month): DateTimeImmutable
     {
-        return $this->endOf($this->utc($this->lastDayOf($month)));
+        return $this->endOf($this->day($month->getLastDay()));
     }
 
     /**
      * {@inheritDoc}
      */
-    public function start(Period $period): DateTimeImmutable
+    public function startOfPeriod(Period $period): DateTimeImmutable
     {
-        return $this->startOf($this->utc($period->toArray()['start']));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function end(Period $period): DateTimeImmutable
-    {
-        return $this->startOf($this->utc($period->toArray()['end']));
+        return $this->startOf($this->day($period->getStartDay()));
     }
 
     /**
@@ -245,7 +232,7 @@ final class DateCalculator implements DateCalculatorInterface
      */
     public function endOfPeriod(Period $period): DateTimeImmutable
     {
-        return $this->endOf($this->utc($period->toArray()['end']));
+        return $this->endOf($this->day($period->getEndDay()));
     }
 
     /**
@@ -270,14 +257,6 @@ final class DateCalculator implements DateCalculatorInterface
     private function utc(string $day): DateTimeImmutable
     {
         return new DateTimeImmutable($day, new DateTimeZone('UTC'));
-    }
-
-    /**
-     * The last day of a month, written as `Y-m-d`.
-     */
-    private function lastDayOf(Month $month): string
-    {
-        return sprintf('%s-%02d', $month->toString(), $month->getDays());
     }
 
     /**

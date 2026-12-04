@@ -17,8 +17,8 @@ use DateTimeInterface;
 use DateTimeZone;
 use Derafu\Date\Contract\DateParserInterface;
 use Derafu\Date\Exception\InvalidDateException;
-use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Support\WallTime;
+use Derafu\Date\ValueObject\Day;
 use Exception;
 
 /**
@@ -89,7 +89,7 @@ final class DateParser implements DateParserInterface
     /**
      * {@inheritDoc}
      */
-    public function fromSpreadsheetSerial(int $serial): DateTimeImmutable
+    public function fromSpreadsheetSerial(int $serial): Day
     {
         $utc = new DateTimeZone('UTC');
 
@@ -103,7 +103,7 @@ final class DateParser implements DateParserInterface
                 ->modify(sprintf('%+d days', $serial)),
         };
 
-        return (new FormatNotation())->parse($day->format('Y-m-d'), $this->context);
+        return Day::fromDate($day);
     }
 
     /**

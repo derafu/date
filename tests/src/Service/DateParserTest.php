@@ -26,6 +26,7 @@ use Derafu\Date\Service\Notation\AbstractNotation;
 use Derafu\Date\Service\Notation\FormatNotation;
 use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Support\WallTime;
+use Derafu\Date\ValueObject\Day;
 use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,6 +43,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(AbstractNotation::class)]
 #[UsesClass(AbstractMomentNotation::class)]
 #[UsesClass(WallTime::class)]
+#[UsesClass(Day::class)]
 class DateParserTest extends TestCase
 {
     private function parser(string $zone = 'UTC'): DateParserInterface
@@ -341,10 +343,7 @@ class DateParserTest extends TestCase
     #[DataProvider('provideSerialNumberData')]
     public function shouldConvertFromASpreadsheetSerialNumber(int $serial, string $expected): void
     {
-        $result = $this->parser()->fromSpreadsheetSerial($serial);
-
-        $this->assertSame($expected, $result->format('Y-m-d'));
-        $this->assertSame('00:00:00', $result->format('H:i:s'));
+        $this->assertSame($expected, (string) $this->parser()->fromSpreadsheetSerial($serial));
     }
 
     /**
@@ -369,31 +368,28 @@ class DateParserTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('provideZones')]
-    public function shouldGiveTheSerialDateAtTheStartOfTheDayInTheZoneOfTheParser(string $zone, int $timestamp, string $offset): void
+    public function shouldGiveTheSameDayOfASerialNumberInEveryZone(): void
     {
-        foreach (DefaultZone::ALL as $default) {
-            $result = DefaultZone::run(
-                $default,
-                fn (): DateTimeImmutable => $this->parser($zone)->fromSpreadsheetSerial(46354)
-            );
+        // September 6, 2026 has no midnight in Santiago: it is a day like the others.
+        foreach (['UTC', 'America/Santiago', 'Asia/Tokyo', 'Pacific/Honolulu'] as $zone) {
+            foreach (DefaultZone::ALL as $default) {
+                $days = DefaultZone::run($default, fn (): array => [
+                    (string) $this->parser($zone)->fromSpreadsheetSerial(46354),
+                    (string) $this->parser($zone)->fromSpreadsheetSerial(46271),
+                ]);
 
-            $this->assertSame('2026-11-28', $result->format('Y-m-d'));
-            $this->assertSame($timestamp, $result->getTimestamp());
-            $this->assertSame($offset, $result->format('P'));
+                $this->assertSame(['2026-11-28', '2026-09-06'], $days, "$zone, $default");
+            }
         }
     }
 
     #[Test]
-    public function shouldGiveTheFirstHourOfASerialDateThatHasNoMidnight(): void
+    public function shouldGiveTheSerialNumbersUpToTheLastDayOfTheYears(): void
     {
-        $this->assertSame(
-            '2026-09-06T01:00:00-03:00',
-            $this->parser('America/Santiago')->fromSpreadsheetSerial(46271)->format('c')
-        );
-        $this->assertSame(
-            '2026-09-06T00:00:00+09:00',
-            $this->parser('Asia/Tokyo')->fromSpreadsheetSerial(46271)->format('c')
-        );
+        $this->assertSame('9999-12-31', (string) $this->parser()->fromSpreadsheetSerial(2_958_465));
+
+        $this->expectException(InvalidDateException::class);
+
+        $this->parser()->fromSpreadsheetSerial(2_958_466);
     }
 }

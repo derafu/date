@@ -47,6 +47,8 @@ return [
         'El día {year}-{month}-{day} no es válido.',
     'Invalid day text: {day}.' =>
         'El texto {day} no es un día, debe escribirse AAAA-MM-DD.',
+    'The format {format} writes a time or a time zone, which a day does not have.' =>
+        'El formato {format} escribe una hora o una zona horaria, que un día no tiene.',
     'Invalid month: {year}-{month}.' =>
         'El mes {year}-{month} no es válido.',
     'The month {month} cannot be written as a number AAAAMM: its year has less than four digits.' =>

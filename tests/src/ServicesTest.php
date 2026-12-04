@@ -140,8 +140,8 @@ final class ServicesTest extends TestCase
 
         self::assertSame('America/Santiago', $context->getZone()->getName());
         self::assertSame('2026-11-28T00:00:00-03:00', $parser->parse('2026-11-28')->format('c'));
-        self::assertSame('2026-09-30T00:00:00-03:00', $calculator->lastDay(Month::of(2026, 9))->format('c'));
-        self::assertSame('2026-09-01T00:00:00-04:00', $calculator->firstDay(Month::of(2026, 9))->format('c'));
+        self::assertSame('2026-09-30T00:00:00-03:00', $calculator->startOfDay(Month::of(2026, 9)->getLastDay())->format('c'));
+        self::assertSame('2026-09-01T00:00:00-04:00', $calculator->startOfMonth(Month::of(2026, 9))->format('c'));
     }
 
     public function testTheServicesUseTheClockOfTheSystemWhenTheApplicationHasNone(): void

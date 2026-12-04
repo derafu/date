@@ -104,13 +104,13 @@ class DateCalculatorTest extends TestCase
         $this->assertSame(0, $calculator->monthsBetween(new DateTimeImmutable()));
         $this->assertCount(2, $calculator->years(2));
         $this->assertSame(
-            $calculator->firstDayOfWeek()->format('Y-m-d'),
-            $calculator->firstDayOfWeek(new DateTimeImmutable())->format('Y-m-d')
+            $calculator->startOfWeek()->format('Y-m-d'),
+            $calculator->startOfWeek(new DateTimeImmutable())->format('Y-m-d')
         );
         foreach (DefaultZone::ALL as $zone) {
             $this->assertSame(
                 $zone,
-                DefaultZone::run($zone, static fn (): string => (new DateCalculator())->firstDay(Month::of(2026, 1))->getTimezone()->getName())
+                DefaultZone::run($zone, static fn (): string => (new DateCalculator())->startOfMonth(Month::of(2026, 1))->getTimezone()->getName())
             );
         }
     }
@@ -436,8 +436,8 @@ class DateCalculatorTest extends TestCase
     {
         $calculator = $this->calculator();
 
-        $this->assertSame($expectedFirst, $calculator->firstDayOfWeek($date)->format('Y-m-d'));
-        $this->assertSame($expectedLast, $calculator->lastDayOfWeek($date)->format('Y-m-d'));
+        $this->assertSame($expectedFirst, $calculator->startOfWeek($date)->format('Y-m-d'));
+        $this->assertSame($expectedLast, $calculator->endOfWeek($date)->format('Y-m-d'));
     }
 
     /**
@@ -460,11 +460,11 @@ class DateCalculatorTest extends TestCase
 
         $this->assertSame(
             '2024-01-15 00:00:00.000000',
-            $calculator->firstDayOfWeek('2024-01-18 15:45:10')->format('Y-m-d H:i:s.u')
+            $calculator->startOfWeek('2024-01-18 15:45:10')->format('Y-m-d H:i:s.u')
         );
         $this->assertSame(
             '2024-01-21 23:59:59.999999',
-            $calculator->lastDayOfWeek('2024-01-18 15:45:10')->format('Y-m-d H:i:s.u')
+            $calculator->endOfWeek('2024-01-18 15:45:10')->format('Y-m-d H:i:s.u')
         );
     }
 
@@ -488,8 +488,8 @@ class DateCalculatorTest extends TestCase
 
         foreach (DefaultZone::ALL as $default) {
             DefaultZone::run($default, function () use ($calculator, $first, $last): void {
-                $this->assertSame($first, $calculator->firstDayOfWeek('2026-11-25')->format('c'));
-                $this->assertSame($last, $calculator->lastDayOfWeek('2026-11-25')->format('Y-m-d\TH:i:s.uP'));
+                $this->assertSame($first, $calculator->startOfWeek('2026-11-25')->format('c'));
+                $this->assertSame($last, $calculator->endOfWeek('2026-11-25')->format('Y-m-d\TH:i:s.uP'));
             });
         }
     }
@@ -502,13 +502,13 @@ class DateCalculatorTest extends TestCase
         // the date shows the day that it has in its own zone.
         $tokyo = new DateTimeImmutable('2026-11-30T01:00:00+09:00');
 
-        $this->assertSame('2026-11-30T00:00:00-03:00', $calculator->firstDayOfWeek($tokyo)->format('c'));
-        $this->assertSame('2026-11-23T00:00:00-03:00', $calculator->firstDayOfWeek()->format('c'));
-        $this->assertSame('2026-11-29T23:59:59.999999-03:00', $calculator->lastDayOfWeek()->format('Y-m-d\TH:i:s.uP'));
+        $this->assertSame('2026-11-30T00:00:00-03:00', $calculator->startOfWeek($tokyo)->format('c'));
+        $this->assertSame('2026-11-23T00:00:00-03:00', $calculator->startOfWeek()->format('c'));
+        $this->assertSame('2026-11-29T23:59:59.999999-03:00', $calculator->endOfWeek()->format('Y-m-d\TH:i:s.uP'));
         // The current day depends on the zone: for UTC it is already Monday.
         $this->assertSame(
             '2026-11-30T00:00:00+00:00',
-            $this->calculator('UTC', '2026-11-29T23:30:00-03:00')->firstDayOfWeek()->format('c')
+            $this->calculator('UTC', '2026-11-29T23:30:00-03:00')->startOfWeek()->format('c')
         );
     }
 
@@ -520,11 +520,11 @@ class DateCalculatorTest extends TestCase
         // 23:59:59.999999, with the winter offset.
         $calculator = $this->calculator('Asia/Tehran');
 
-        $last = $calculator->lastDayOfWeek('2020-09-16');
+        $last = $calculator->endOfWeek('2020-09-16');
 
         $this->assertSame('2020-09-20T23:59:59.999999+03:30', $last->format('Y-m-d\TH:i:s.uP'));
         $this->assertSame(
-            $calculator->firstDayOfWeek('2020-09-23')->getTimestamp() - 1,
+            $calculator->startOfWeek('2020-09-23')->getTimestamp() - 1,
             $last->getTimestamp()
         );
     }
@@ -537,9 +537,9 @@ class DateCalculatorTest extends TestCase
 
         $this->assertSame(
             '2009-05-31T23:59:59.999999+00:00',
-            $calculator->lastDayOfWeek('2009-05-27')->format('Y-m-d\TH:i:s.uP')
+            $calculator->endOfWeek('2009-05-27')->format('Y-m-d\TH:i:s.uP')
         );
-        $this->assertSame('2009-06-01T01:00:00+01:00', $calculator->firstDayOfWeek('2009-06-03')->format('c'));
+        $this->assertSame('2009-06-01T01:00:00+01:00', $calculator->startOfWeek('2009-06-03')->format('c'));
     }
 
     /**
@@ -761,7 +761,7 @@ class DateCalculatorTest extends TestCase
         $calculator = $this->calculator($zone);
 
         $this->assertSame(
-            $calculator->start($period->next())->format('c'),
+            $calculator->startOfPeriod($period->next())->format('c'),
             $calculator->endOfPeriod($period)->modify('+1 microsecond')->format('c')
         );
     }
@@ -802,45 +802,45 @@ class DateCalculatorTest extends TestCase
 
     #[Test]
     #[DataProvider('provideMonthsInZones')]
-    public function shouldGiveTheFirstAndTheLastDayOfAMonthInTheZoneOfTheCalculator(string $zone, int $year, int $month, string $first, string $last): void
+    public function shouldGiveTheStartOfAMonthAndOfItsLastDayInTheZoneOfTheCalculator(string $zone, int $year, int $month, string $first, string $last): void
     {
         foreach (DefaultZone::ALL as $default) {
             DefaultZone::run($default, function () use ($zone, $year, $month, $first, $last): void {
                 $calculator = $this->calculator($zone);
 
-                $this->assertSame($first, $calculator->firstDay(Month::of($year, $month))->format('c'));
-                $this->assertSame($last, $calculator->lastDay(Month::of($year, $month))->format('c'));
+                $this->assertSame($first, $calculator->startOfMonth(Month::of($year, $month))->format('c'));
+                $this->assertSame($last, $calculator->startOfDay(Month::of($year, $month)->getLastDay())->format('c'));
             });
         }
     }
 
     #[Test]
     #[DataProvider('provideMonthsInZones')]
-    public function shouldGiveTheStartAndTheEndOfAPeriodInTheZoneOfTheCalculator(string $zone, int $year, int $month, string $first, string $last): void
+    public function shouldGiveTheStartOfAPeriodAndOfItsLastDayInTheZoneOfTheCalculator(string $zone, int $year, int $month, string $first, string $last): void
     {
         foreach (DefaultZone::ALL as $default) {
             DefaultZone::run($default, function () use ($zone, $year, $month, $first, $last): void {
                 $calculator = $this->calculator($zone);
                 $period = Period::month($year, $month);
 
-                $this->assertSame($first, $calculator->start($period)->format('c'));
-                $this->assertSame($last, $calculator->end($period)->format('c'));
+                $this->assertSame($first, $calculator->startOfPeriod($period)->format('c'));
+                $this->assertSame($last, $calculator->startOfDay($period->getEndDay())->format('c'));
             });
         }
     }
 
     #[Test]
-    public function shouldGiveTheFirstHourOfTheEndOfAPeriodThatEndsOnADayWithoutMidnight(): void
+    public function shouldGiveTheFirstHourOfTheLastDayOfAPeriodThatHasNoMidnight(): void
     {
         $period = Period::between('2026-09-01', '2026-09-06');
 
         $this->assertSame(
             '2026-09-06T01:00:00-03:00',
-            $this->calculator('America/Santiago')->end($period)->format('c')
+            $this->calculator('America/Santiago')->startOfDay($period->getEndDay())->format('c')
         );
         $this->assertSame(
             '2026-09-06T00:00:00+09:00',
-            $this->calculator('Asia/Tokyo')->end($period)->format('c')
+            $this->calculator('Asia/Tokyo')->startOfDay($period->getEndDay())->format('c')
         );
     }
 
@@ -852,22 +852,22 @@ class DateCalculatorTest extends TestCase
 
         $this->assertSame(
             '2026-11-02T00:00:00-03:00',
-            $this->calculator('America/Santiago')->start($period)->format('c')
+            $this->calculator('America/Santiago')->startOfPeriod($period)->format('c')
         );
         $this->assertSame(
             '2026-11-07T00:00:00-03:00',
-            $this->calculator('America/Santiago')->end($period)->format('c')
+            $this->calculator('America/Santiago')->startOfDay($period->getEndDay())->format('c')
         );
     }
 
     #[Test]
-    public function shouldGiveTodayAsTheDayThatTheClockShowsInTheZoneOfTheCalculator(): void
+    public function shouldGiveTheCurrentDayAsTheDayThatTheClockShowsInTheZoneOfTheCalculator(): void
     {
         // The same moment is December 2 in Honolulu and in Santiago, and December 3
         // in UTC and in Tokyo.
-        $today = [];
+        $days = [];
         foreach (['Pacific/Honolulu', 'America/Santiago', 'UTC', 'Asia/Tokyo'] as $zone) {
-            $today[$zone] = (string) $this->calculator($zone, '2026-12-03T02:16:00Z')->today();
+            $days[$zone] = (string) $this->calculator($zone, '2026-12-03T02:16:00Z')->currentDay();
         }
 
         $this->assertSame([
@@ -875,7 +875,7 @@ class DateCalculatorTest extends TestCase
             'America/Santiago' => '2026-12-02',
             'UTC' => '2026-12-03',
             'Asia/Tokyo' => '2026-12-03',
-        ], $today);
+        ], $days);
     }
 
     #[Test]
@@ -892,8 +892,9 @@ class DateCalculatorTest extends TestCase
                     $calculator->daysBetween(Day::of(2026, 11, 30), Day::of(2026, 12, 25)),
                     $calculator->daysBetween(Day::of(2026, 11, 30)),
                     $calculator->countMatchingDays(Day::of(2026, 12, 1), Day::of(2026, 12, 31), ['2026-12-08', '2026-12-25', '2027-01-01']),
-                    $calculator->firstDayOfWeek(Day::of(2026, 12, 3))->format('c'),
-                    $calculator->lastDayOfWeek(Day::of(2026, 12, 3))->format('Y-m-d\TH:i:s.uP'),
+                    $calculator->countMatchingDays(Day::of(2026, 12, 1), Day::of(2026, 12, 31), [Day::of(2026, 12, 31), '2026-12-25', Day::of(2027, 1, 1)]),
+                    $calculator->startOfWeek(Day::of(2026, 12, 3))->format('c'),
+                    $calculator->endOfWeek(Day::of(2026, 12, 3))->format('Y-m-d\TH:i:s.uP'),
                     $calculator->startOfDay(Day::of(2026, 12, 2))->format('c'),
                     // The last instant of the day that a user in Honolulu chose, in UTC.
                     $calculator->endOfDay(Day::of(2026, 12, 2))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
@@ -906,6 +907,7 @@ class DateCalculatorTest extends TestCase
                 20,
                 19,
                 25,
+                2,
                 2,
                 2,
                 '2026-11-30T00:00:00-10:00',

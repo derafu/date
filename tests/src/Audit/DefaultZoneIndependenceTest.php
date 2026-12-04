@@ -26,6 +26,7 @@ use Derafu\Date\Service\Notation\HtmlDateNotation;
 use Derafu\Date\Service\Notation\HtmlDateTimeLocalNotation;
 use Derafu\Date\Service\Notation\Iso8601Notation;
 use Derafu\Date\Service\Notation\SqlNotation;
+use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
 use Derafu\Date\ValueObject\Period;
 use Derafu\Date\ValueObject\WorkCalendar;
@@ -129,8 +130,8 @@ final class DefaultZoneIndependenceTest extends TestCase
                 $answers[$key . 'zone'] = $this->describe(static fn () => $context->getZone()->getName());
                 $answers[$key . 'currentMonth'] = $this->describe(static fn () => $calculator->currentMonth());
                 $answers[$key . 'years'] = $this->describe(static fn () => $calculator->years(3));
-                $answers[$key . 'firstDayOfWeek'] = $this->describe(static fn () => $calculator->firstDayOfWeek());
-                $answers[$key . 'lastDayOfWeek'] = $this->describe(static fn () => $calculator->lastDayOfWeek());
+                $answers[$key . 'startOfWeek'] = $this->describe(static fn () => $calculator->startOfWeek());
+                $answers[$key . 'endOfWeek'] = $this->describe(static fn () => $calculator->endOfWeek());
 
                 foreach ($texts as $text) {
                     $key = "$zone|$now|$text|";
@@ -144,8 +145,8 @@ final class DefaultZoneIndependenceTest extends TestCase
                     $answers[$key . 'age'] = $this->describe(static fn () => $calculator->age($text));
                     $answers[$key . 'startOfDay'] = $this->describe(static fn () => $calculator->startOfDay($text));
                     $answers[$key . 'endOfDay'] = $this->describe(static fn () => $calculator->endOfDay($text));
-                    $answers[$key . 'firstDayOfWeek'] = $this->describe(static fn () => $calculator->firstDayOfWeek($text));
-                    $answers[$key . 'lastDayOfWeek'] = $this->describe(static fn () => $calculator->lastDayOfWeek($text));
+                    $answers[$key . 'startOfWeek'] = $this->describe(static fn () => $calculator->startOfWeek($text));
+                    $answers[$key . 'endOfWeek'] = $this->describe(static fn () => $calculator->endOfWeek($text));
                     $answers[$key . 'daysBetween'] = $this->describe(static fn () => $calculator->daysBetween($text));
                     $answers[$key . 'daysBetween from'] = $this->describe(static fn () => $calculator->daysBetween('2026-01-01', $text));
                     $answers[$key . 'monthsBetween'] = $this->describe(static fn () => $calculator->monthsBetween($text));
@@ -165,13 +166,13 @@ final class DefaultZoneIndependenceTest extends TestCase
 
                 foreach ($objects as $name => $object) {
                     $key = "$zone|$now|object $name|";
-                    foreach (['age', 'startOfDay', 'endOfDay', 'firstDayOfWeek', 'lastDayOfWeek', 'daysBetween'] as $index => $method) {
+                    foreach (['age', 'startOfDay', 'endOfDay', 'startOfWeek', 'endOfWeek', 'daysBetween'] as $index => $method) {
                         $answers[$key . $method] = $this->describe(static fn () => match ($index) {
                             0 => $calculator->age($object),
                             1 => $calculator->startOfDay($object),
                             2 => $calculator->endOfDay($object),
-                            3 => $calculator->firstDayOfWeek($object),
-                            4 => $calculator->lastDayOfWeek($object),
+                            3 => $calculator->startOfWeek($object),
+                            4 => $calculator->endOfWeek($object),
                             default => $calculator->daysBetween($object),
                         });
                     }
@@ -187,12 +188,12 @@ final class DefaultZoneIndependenceTest extends TestCase
 
                 foreach ($months as $month) {
                     $key = "$zone|$now|month {$month->toString()}|";
-                    $answers[$key . 'firstDay'] = $this->describe(static fn () => $calculator->firstDay($month));
-                    $answers[$key . 'lastDay'] = $this->describe(static fn () => $calculator->lastDay($month));
+                    $answers[$key . 'startOfMonth'] = $this->describe(static fn () => $calculator->startOfMonth($month));
+                    $answers[$key . 'startOfLastDay'] = $this->describe(static fn () => $calculator->startOfDay($month->getLastDay()));
                     $answers[$key . 'endOfMonth'] = $this->describe(static fn () => $calculator->endOfMonth($month));
                     $answers[$key . 'getNthWorkingDay'] = $this->describe(static fn () => $calendar->getNthWorkingDay($month, 1));
-                    $answers[$key . 'start'] = $this->describe(static fn () => $calculator->start($month->toPeriod()));
-                    $answers[$key . 'end'] = $this->describe(static fn () => $calculator->end($month->toPeriod()));
+                    $answers[$key . 'startOfPeriod'] = $this->describe(static fn () => $calculator->startOfPeriod($month->toPeriod()));
+                    $answers[$key . 'startOfEndDay'] = $this->describe(static fn () => $calculator->startOfDay($month->toPeriod()->getEndDay()));
                     $answers[$key . 'endOfPeriod'] = $this->describe(static fn () => $calculator->endOfPeriod($month->toPeriod()));
                 }
 
@@ -220,7 +221,7 @@ final class DefaultZoneIndependenceTest extends TestCase
 
         return match (true) {
             $result instanceof DateTimeInterface => $result->format('Y-m-d\TH:i:s.uP'),
-            $result instanceof Month, $result instanceof Period => $result->toString(),
+            $result instanceof Day, $result instanceof Month, $result instanceof Period => $result->toString(),
             is_scalar($result) || is_array($result) => json_encode($result, JSON_THROW_ON_ERROR),
             default => get_debug_type($result),
         };

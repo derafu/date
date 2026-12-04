@@ -117,8 +117,8 @@ final class OddInputsTest extends TestCase
             yield "$key age" => static fn () => $calculator->age($text);
             yield "$key startOfDay" => static fn () => $calculator->startOfDay($text);
             yield "$key endOfDay" => static fn () => $calculator->endOfDay($text);
-            yield "$key firstDayOfWeek" => static fn () => $calculator->firstDayOfWeek($text);
-            yield "$key lastDayOfWeek" => static fn () => $calculator->lastDayOfWeek($text);
+            yield "$key startOfWeek" => static fn () => $calculator->startOfWeek($text);
+            yield "$key endOfWeek" => static fn () => $calculator->endOfWeek($text);
             yield "$key daysBetween" => static fn () => $calculator->daysBetween($text);
             yield "$key daysBetween to" => static fn () => $calculator->daysBetween('2026-01-01', $text);
             yield "$key monthsBetween" => static fn () => $calculator->monthsBetween($text);
@@ -180,8 +180,8 @@ final class OddInputsTest extends TestCase
             yield "$key age" => static fn () => $calculator->age($date);
             yield "$key startOfDay" => static fn () => $calculator->startOfDay($date);
             yield "$key endOfDay" => static fn () => $calculator->endOfDay($date);
-            yield "$key firstDayOfWeek" => static fn () => $calculator->firstDayOfWeek($date);
-            yield "$key lastDayOfWeek" => static fn () => $calculator->lastDayOfWeek($date);
+            yield "$key startOfWeek" => static fn () => $calculator->startOfWeek($date);
+            yield "$key endOfWeek" => static fn () => $calculator->endOfWeek($date);
             yield "$key daysBetween" => static fn () => $calculator->daysBetween($date);
             yield "$key formatDate" => static fn () => $formatter->formatDate($date);
             yield "$key formatElapsed" => static fn () => $formatter->formatElapsed($date);
@@ -204,8 +204,8 @@ final class OddInputsTest extends TestCase
 
         foreach ($months as $name => $month) {
             $key = "month $name";
-            yield "$key firstDay" => static fn () => $calculator->firstDay($month);
-            yield "$key lastDay" => static fn () => $calculator->lastDay($month);
+            yield "$key startOfMonth" => static fn () => $calculator->startOfMonth($month);
+            yield "$key startOfLastDay" => static fn () => $calculator->startOfDay($month->getLastDay());
             yield "$key endOfMonth" => static fn () => $calculator->endOfMonth($month);
             yield "$key next" => static fn () => $month->next();
             yield "$key previous" => static fn () => $month->previous();
@@ -218,8 +218,8 @@ final class OddInputsTest extends TestCase
 
         foreach ($periods as $name => $period) {
             $key = "period $name";
-            yield "$key start" => static fn () => $calculator->start($period);
-            yield "$key end" => static fn () => $calculator->end($period);
+            yield "$key startOfPeriod" => static fn () => $calculator->startOfPeriod($period);
+            yield "$key startOfEndDay" => static fn () => $calculator->startOfDay($period->getEndDay());
             yield "$key endOfPeriod" => static fn () => $calculator->endOfPeriod($period);
             yield "$key next" => static fn () => $period->next();
             yield "$key next(2)" => static fn () => $period->next(2);

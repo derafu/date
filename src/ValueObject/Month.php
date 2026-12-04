@@ -178,10 +178,6 @@ final readonly class Month implements JsonSerializable, Stringable
      */
     public function contains(Day|DateTimeInterface $date): bool
     {
-        if ($date instanceof Day) {
-            return $date->getYear() === $this->year && $date->getMonth() === $this->month;
-        }
-
         return (int) $date->format('Y') === $this->year
             && (int) $date->format('n') === $this->month
         ;

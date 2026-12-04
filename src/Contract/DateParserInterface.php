@@ -15,6 +15,7 @@ namespace Derafu\Date\Contract;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Derafu\Date\Exception\InvalidDateException;
+use Derafu\Date\ValueObject\Day;
 
 /**
  * Reads dates from texts, in a time zone.
@@ -50,14 +51,14 @@ interface DateParserInterface
     public function ensure(DateTimeInterface|string $date): DateTimeImmutable;
 
     /**
-     * Gives the date of the serial number that a spreadsheet gives to it, at
-     * the start of the day.
+     * Gives the day of the serial number that a spreadsheet gives to it.
      *
      * Spreadsheets number the days since 1900 (1 is January 1, 1900) and count
      * a day that never existed: February 29, 1900, which is the number 60. That
      * number gives February 28.
      *
-     * @param int $serial Serial number of the date.
+     * @param int $serial Serial number of the day.
+     * @throws InvalidDateException If the day is out of the years 1 to 9999.
      */
-    public function fromSpreadsheetSerial(int $serial): DateTimeImmutable;
+    public function fromSpreadsheetSerial(int $serial): Day;
 }

@@ -51,7 +51,7 @@ class WorkCalendarTest extends TestCase
     {
         $calendar = new WorkCalendar(['2024-05-01', new DateTimeImmutable('2024-01-01 15:00'), '2024-05-01']);
 
-        $this->assertSame(['2024-01-01', '2024-05-01'], $calendar->getHolidays());
+        $this->assertSame(['2024-01-01', '2024-05-01'], $this->holidays($calendar));
         $this->assertSame([Weekday::SATURDAY, Weekday::SUNDAY], $calendar->getWeekend());
         $this->assertTrue($calendar->isHoliday('2024-05-01'));
         $this->assertTrue($calendar->isHoliday(new DateTimeImmutable('2024-01-01 23:00')));
@@ -72,12 +72,12 @@ class WorkCalendarTest extends TestCase
         $calendar = new WorkCalendar(['2024-05-01']);
 
         $other = $calendar->withHolidays(['2024-06-01']);
-        $this->assertSame(['2024-06-01'], $other->getHolidays());
-        $this->assertSame(['2024-05-01'], $calendar->getHolidays());
+        $this->assertSame(['2024-06-01'], $this->holidays($other));
+        $this->assertSame(['2024-05-01'], $this->holidays($calendar));
 
         $friday = $calendar->withWeekend([Weekday::FRIDAY, Weekday::SATURDAY]);
         $this->assertSame([Weekday::FRIDAY, Weekday::SATURDAY], $friday->getWeekend());
-        $this->assertSame(['2024-05-01'], $friday->getHolidays());
+        $this->assertSame(['2024-05-01'], $this->holidays($friday));
         // Friday January 19 is not a working day with that weekend; Sunday January 21 is.
         $this->assertFalse($friday->isWorkingDay('2024-01-19'));
         $this->assertTrue($friday->isWorkingDay('2024-01-21'));
@@ -232,57 +232,36 @@ class WorkCalendarTest extends TestCase
         return new DateContext(new DateTimeZone($zone));
     }
 
-    /**
-     * The first working day of November 2026, which starts on a Sunday.
-     *
-     * @return array<string, array{string, string}>
-     */
-    public static function provideZones(): array
-    {
-        return [
-            'origin' => ['UTC', '2026-11-02T00:00:00+00:00'],
-            'behind, with daylight saving time' => ['America/Santiago', '2026-11-02T00:00:00-03:00'],
-            'ahead' => ['Asia/Tokyo', '2026-11-02T00:00:00+09:00'],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('provideZones')]
-    public function shouldGiveTheWorkingDayOfAMonthInTheZoneOfTheCalendar(string $zone, string $expected): void
+    public function shouldGiveTheSameWorkingDayOfAMonthInEveryZone(): void
     {
-        $month = Month::of(2026, 11);
+        // November 2026 starts on a Sunday, and August 1, 2014 has no midnight in
+        // Cairo: the working days are days of the calendar in any zone.
+        foreach (['UTC', 'America/Santiago', 'Asia/Tokyo', 'Africa/Cairo'] as $zone) {
+            foreach (DefaultZone::ALL as $default) {
+                $days = DefaultZone::run($default, function () use ($zone): array {
+                    $calendar = new WorkCalendar([], context: $this->context($zone));
 
-        foreach (DefaultZone::ALL as $default) {
-            $result = DefaultZone::run(
-                $default,
-                fn (): ?DateTimeImmutable => (new WorkCalendar([], context: $this->context($zone)))->getNthWorkingDay($month, 1)
-            );
+                    return [
+                        (string) $calendar->getNthWorkingDay(Month::of(2026, 11), 1),
+                        (string) $calendar->getNthWorkingDay(Month::of(2014, 8), 1),
+                    ];
+                });
 
-            $this->assertSame($expected, $result?->format('c'));
+                $this->assertSame(['2026-11-02', '2014-08-01'], $days, "$zone, $default");
+            }
         }
-    }
-
-    #[Test]
-    public function shouldGiveTheFirstHourOfAWorkingDayThatHasNoMidnight(): void
-    {
-        $calendar = new WorkCalendar([], [], $this->context('Africa/Cairo'));
-
-        // August 1, 2014 has no midnight in Cairo.
-        $this->assertSame(
-            '2014-08-01T01:00:00+03:00',
-            $calendar->getNthWorkingDay(Month::of(2014, 8), 1)?->format('c')
-        );
     }
 
     #[Test]
     public function shouldKeepTheZoneOfTheCalendarInTheCalendarsThatItGives(): void
     {
         $calendar = new WorkCalendar([], context: $this->context('Asia/Tokyo'));
-        $month = Month::of(2026, 11);
 
-        $this->assertSame('2026-11-02T00:00:00+09:00', $calendar->withHolidays(['2026-11-30'])->getNthWorkingDay($month, 1)?->format('c'));
+        // Friday October 30, 2026 is read in Tokyo, and the next working day keeps its zone.
+        $this->assertSame('2026-11-02T00:00:00+09:00', $calendar->withHolidays(['2026-11-30'])->addWorkingDays('2026-10-30', 1)->format('c'));
         // Without Sunday in the weekend, November 1 is a working day.
-        $this->assertSame('2026-11-01T00:00:00+09:00', $calendar->withWeekend([Weekday::SATURDAY])->getNthWorkingDay($month, 1)?->format('c'));
+        $this->assertSame('2026-11-01T00:00:00+09:00', $calendar->withWeekend([Weekday::SATURDAY])->addWorkingDays('2026-10-30', 1)->format('c'));
     }
 
     #[Test]
@@ -313,7 +292,7 @@ class WorkCalendarTest extends TestCase
             });
         }
         $this->assertTrue((new WorkCalendar([$tokyo]))->isHoliday('2024-01-16'));
-        $this->assertSame(['2024-01-16'], (new WorkCalendar([$tokyo]))->getHolidays());
+        $this->assertSame(['2024-01-16'], $this->holidays(new WorkCalendar([$tokyo])));
     }
 
     #[Test]
@@ -518,7 +497,7 @@ class WorkCalendarTest extends TestCase
         foreach (['Pacific/Honolulu', 'America/Santiago', 'Asia/Tokyo'] as $zone) {
             $calendar = new WorkCalendar([Day::of(2026, 9, 18), '2026-09-19'], context: $this->context($zone));
 
-            $this->assertSame(['2026-09-18', '2026-09-19'], $calendar->getHolidays(), $zone);
+            $this->assertSame(['2026-09-18', '2026-09-19'], $this->holidays($calendar), $zone);
             $this->assertTrue($calendar->isHoliday(Day::of(2026, 9, 18)), $zone);
             $this->assertFalse($calendar->isHoliday(Day::of(2026, 9, 17)), $zone);
             $this->assertFalse($calendar->isWorkingDay(Day::of(2026, 9, 18)), $zone);
@@ -548,5 +527,15 @@ class WorkCalendarTest extends TestCase
             '2026-09-21T10:30:00-03:00',
             $calendar->addWorkingDays(new DateTimeImmutable('2026-09-17T10:30:00-03:00'), 1)->format('c')
         );
+    }
+
+    /**
+     * The holidays of a calendar, as texts.
+     *
+     * @return list<string>
+     */
+    private function holidays(WorkCalendar $calendar): array
+    {
+        return array_map(static fn (Day $day): string => (string) $day, $calendar->getHolidays());
     }
 }

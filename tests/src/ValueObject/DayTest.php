@@ -24,6 +24,7 @@ use Derafu\Date\Service\SystemClock;
 use Derafu\Date\Support\WallTime;
 use Derafu\Date\ValueObject\Day;
 use Derafu\Date\ValueObject\Month;
+use Derafu\TestsDate\Fixture\DefaultZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -248,5 +249,76 @@ class DayTest extends TestCase
         $this->assertSame('0001-02-03', (string) $day);
         $this->assertSame('"0001-02-03"', json_encode($day));
         $this->assertTrue($day->equals(Day::fromString($day->toString())));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideFormats(): array
+    {
+        return [
+            'day, month and year' => ['d/m/Y', '06/09/2026'],
+            'without zeros' => ['j-n-y', '6-9-26'],
+            'names' => ['l, F jS', 'Sunday, September 6th'],
+            'short names' => ['D M', 'Sun Sep'],
+            'day of the week and of the year' => ['N w z', '7 0 248'],
+            'week and its year' => ['o-\WW', '2026-W36'],
+            'days of the month and leap year' => ['t L', '30 0'],
+            'expanded years' => ['X x', '+2026 2026'],
+            'escaped letters' => ['\H\o\y \e\s d', 'Hoy es 06'],
+            'an escaped backslash' => ['d\\\\m', '06\\09'],
+            'characters that are not letters' => ['Y.m.d (d)', '2026.09.06 (06)'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideFormats')]
+    public function shouldWriteItselfInAFormatOfPhp(string $format, string $expected): void
+    {
+        // Santiago has no midnight on September 6, 2026: a day has no zone.
+        foreach (['UTC', 'America/Santiago', 'Asia/Tokyo'] as $zone) {
+            $text = DefaultZone::run($zone, static fn (): string => Day::of(2026, 9, 6)->format($format));
+
+            $this->assertSame($expected, $text, $zone);
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideFormatsWithATime(): array
+    {
+        $formats = [];
+        foreach (str_split('aABgGhHisuveIOPpTZcrU') as $letter) {
+            $formats["the letter $letter"] = ["Y-m-d $letter"];
+        }
+        $formats['a letter after an escaped backslash'] = ['d\\\\H'];
+        // PHP reads the offset -1 of a text as its last character.
+        $formats['a time first and a backslash at the end'] = ['H\\'];
+
+        return $formats;
+    }
+
+    #[Test]
+    #[DataProvider('provideFormatsWithATime')]
+    public function shouldRefuseAFormatThatWritesATimeOrAZone(string $format): void
+    {
+        $this->expectException(InvalidDateException::class);
+
+        Day::of(2026, 9, 6)->format($format);
+    }
+
+    #[Test]
+    public function shouldCompareWithTheOperatorsOfPhp(): void
+    {
+        $days = [Day::of(2027, 1, 1), Day::of(2026, 12, 31), Day::of(2026, 2, 28), Day::of(2026, 12, 2)];
+        sort($days);
+
+        $this->assertSame(['2026-02-28', '2026-12-02', '2026-12-31', '2027-01-01'], array_map('strval', $days));
+        $this->assertTrue(Day::of(2026, 1, 31) < Day::of(2026, 2, 1));
+        $this->assertTrue(Day::of(2026, 12, 31) < Day::of(2027, 1, 1));
+        $this->assertTrue(Day::of(2026, 12, 2) > Day::of(2026, 12, 1));
+        $this->assertTrue(Day::of(2026, 12, 2) == Day::fromString('2026-12-02'));
+        $this->assertFalse(Day::of(2026, 12, 2) == Day::of(2026, 12, 3));
     }
 }

@@ -77,7 +77,7 @@ interface DateCalculatorInterface
      *
      * @param Day|DateTimeInterface|string $from First day of the range.
      * @param Day|DateTimeInterface|string $to Last day of the range.
-     * @param list<string> $days Dates (`Y-m-d`) that are counted if they are in the range.
+     * @param list<Day|string> $days Days, or texts `Y-m-d`, that are counted if they are in the range.
      * @param bool $excludeWeekend Whether the Saturdays and the Sundays are not counted.
      */
     public function countMatchingDays(
@@ -93,7 +93,7 @@ interface DateCalculatorInterface
      *
      * @param Day|DateTimeInterface|string|null $date The day or the date, or `null` for the current moment.
      */
-    public function firstDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable;
+    public function startOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable;
 
     /**
      * Gives the last instant of the week of a date: the end of its Sunday, in
@@ -101,7 +101,7 @@ interface DateCalculatorInterface
      *
      * @param Day|DateTimeInterface|string|null $date The day or the date, or `null` for the current moment.
      */
-    public function lastDayOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable;
+    public function endOfWeek(Day|DateTimeInterface|string|null $date = null): DateTimeImmutable;
 
     /**
      * Gives a list of years, from the most recent to the oldest.
@@ -122,7 +122,7 @@ interface DateCalculatorInterface
      * Gives the current day, the one that the clock shows in the zone of the
      * context.
      */
-    public function today(): Day;
+    public function currentDay(): Day;
 
     /**
      * Gives the first instant of the day of a date, in the zone of the context.
@@ -148,19 +148,12 @@ interface DateCalculatorInterface
     public function endOfDay(Day|DateTimeInterface|string $date): DateTimeImmutable;
 
     /**
-     * Gives the first day of a month, at the start of the day.
+     * Gives the first instant of a month, in the zone of the context: the start
+     * of its first day.
      *
-     * @throws SkippedDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the first day does not exist in the zone.
      */
-    public function firstDay(Month $month): DateTimeImmutable;
-
-    /**
-     * Gives the last day of a month, at the start of the day. The last instant
-     * of the month is given by `endOfMonth()`.
-     *
-     * @throws SkippedDateException If the day does not exist in the zone.
-     */
-    public function lastDay(Month $month): DateTimeImmutable;
+    public function startOfMonth(Month $month): DateTimeImmutable;
 
     /**
      * Gives the last instant of a month, in the zone of the context.
@@ -170,25 +163,19 @@ interface DateCalculatorInterface
     public function endOfMonth(Month $month): DateTimeImmutable;
 
     /**
-     * Gives the first day of a period, at the start of the day.
+     * Gives the first instant of a period, in the zone of the context: the start
+     * of its first day.
      *
-     * @throws SkippedDateException If the day does not exist in the zone.
+     * @throws SkippedDateException If the first day does not exist in the zone.
      */
-    public function start(Period $period): DateTimeImmutable;
-
-    /**
-     * Gives the last day of a period, at the start of the day. The last instant
-     * of the period is given by `endOfPeriod()`.
-     *
-     * @throws SkippedDateException If the day does not exist in the zone.
-     */
-    public function end(Period $period): DateTimeImmutable;
+    public function startOfPeriod(Period $period): DateTimeImmutable;
 
     /**
      * Gives the last instant of a period, in the zone of the context. The first
      * instant after it is the start of the period that follows it
-     * (`start($period->next())`), so a range of moments is written as `>= start`
-     * and `<= endOfPeriod`, or as `>= start` and `< start($period->next())`.
+     * (`startOfPeriod($period->next())`), so a range of moments is written as
+     * `>= startOfPeriod` and `<= endOfPeriod`, or as `>= startOfPeriod` and
+     * `< startOfPeriod($period->next())`.
      *
      * @throws SkippedDateException If the last day does not exist in the zone.
      */
